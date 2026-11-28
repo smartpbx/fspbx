@@ -661,6 +661,13 @@ log = require "resources.functions.log".ring_group
 			end
 
 		--process the destinations
+			local ring_group_fail_on_single_reject = session:getVariable("ring_group_fail_on_single_reject");
+			session:execute("unset", "ring_group_fail_on_single_reject");
+			if (ring_group_fail_on_single_reject ~= "USER_BUSY"
+				and ring_group_fail_on_single_reject ~= "USER_BUSY,CALL_REJECTED") then
+				ring_group_fail_on_single_reject = nil;
+			end
+
 			x = 1;
 			for key, row in pairs(destinations) do
 				if (tonumber(row.destination_timeout) > 0) then
@@ -854,19 +861,23 @@ log = require "resources.functions.log".ring_group
 
 					--add a delimiter between destinations
 						if (dial_string ~= nil) then
+							local bridge_variables = "{ignore_early_media=true}";
+							if (ring_group_strategy == "simultaneous" and ring_group_fail_on_single_reject ~= nil) then
+								bridge_variables = "{ignore_early_media=true,fail_on_single_reject='"..ring_group_fail_on_single_reject.."'}";
+							end
 							--freeswitch.consoleLog("notice", "[ring group] dial_string: " .. dial_string .. "\n");
 							if (x == 1) then
 								if (ring_group_strategy == "enterprise") then
 									app_data = dial_string;
 								else
-									app_data = "{ignore_early_media=true}"..dial_string;
+									app_data = bridge_variables..dial_string;
 								end
 							else
 								if (app_data == nil) then
 									if (ring_group_strategy == "enterprise") then
 										app_data = dial_string;
 									else
-										app_data = "{ignore_early_media=true}"..dial_string;
+										app_data = bridge_variables..dial_string;
 									end
 								else
 									app_data = app_data .. delimiter .. dial_string;

@@ -24,6 +24,7 @@ class RingGroupData extends Data
         public string|Optional|null $ring_group_cid_number_prefix = new Optional(),
 
         public string|Optional|null $ring_group_strategy = new Optional(),
+        public string|Optional|null $ring_group_fail_on_single_reject = new Optional(),
 
         public string|Optional|null $timeout_action = new Optional(),
         public string|Optional|null $timeout_target = new Optional(),

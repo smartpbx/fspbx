@@ -16,6 +16,7 @@
                                 'ring_group_greeting',
                                 'ring_group_action_buttons',
                                 'ring_group_strategy',
+                                'ring_group_fail_on_single_reject',
                                 'container_3',
                                 'divider1',
                                 'divider2',
@@ -176,6 +177,12 @@
                             <SelectElement name="ring_group_strategy" :search="true" :native="false"
                                 :label="$t('Call Distribution')" :items="localOptions.call_distributions" input-type="search"
                                 autocomplete="off" :placeholder="$t('Select Call Distribution')" :floating="false" :info="$t('Advanced (default): This option rings all phones at once, but each phone has its own thread. This is especially useful when there are multiple registrations for the same extension.\nSequential Ring: This option rings one phone at a time in a specific order.\nSimultaneous Ring: This option rings all phones at once.\nRandom Ring: This option rings one phone at a time in a random order.\nRollover: This option rings each phone one at a time, but it skips busy phones.')" :strict="false"
+                                :columns="{ sm: { container: 6, }, lg: { container: 6, }, }" />
+
+                            <SelectElement name="ring_group_fail_on_single_reject" :search="false" :native="false"
+                                :label="$t('One reject ends ring')" :items="singleRejectOptions"
+                                :placeholder="$t('Off')"
+                                :info="$t('Works only with the simultaneous strategy, not enterprise.')"
                                 :columns="{ sm: { container: 6, }, lg: { container: 6, }, }" />
 
                             <GroupElement name="container_3"
@@ -557,6 +564,7 @@ onMounted(() => {
         ring_group_strategy: props.options.ring_group.ring_group_strategy
             ? props.options.call_distributions.find(rp => rp.value === props.options.ring_group.ring_group_strategy)?.value || 'enterprise'
             : 'enterprise',
+        ring_group_fail_on_single_reject: props.options.ring_group.ring_group_fail_on_single_reject ?? null,
         timeout_action: props.options.ring_group.timeout_action ?? null,
         timeout_target: { value: props.options.ring_group.timeout_target_uuid ?? null, extension: props.options.ring_group.timeout_target_extension ?? null, name: props.options.ring_group.timeout_target_name ?? null },
         members: memberItems,
@@ -597,6 +605,12 @@ const timeoutOptions = Array.from({ length: 21 }, (_, i) => {
     const rings = Math.round(seconds / 5);
     return { value: String(seconds), label: `${trans(':count Ring(s)', { count: rings })} (${seconds}s)` };
 });
+
+const singleRejectOptions = [
+    { value: null, label: trans('Off') },
+    { value: 'USER_BUSY', label: trans('Busy (USER_BUSY)') },
+    { value: 'USER_BUSY,CALL_REJECTED', label: trans('Busy or rejected (USER_BUSY, CALL_REJECTED)') },
+];
 
 const availableMembers = computed(() => {
     const membersField = form$.value?.el$('members');

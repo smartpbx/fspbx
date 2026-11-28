@@ -33,6 +33,11 @@ class UpdateRingGroupRequest extends FormRequest
                 Rule::in(['enterprise', 'simultaneous', 'sequence', 'random', 'rollover']),
             ],
 
+            'ring_group_fail_on_single_reject' => [
+                'nullable',
+                Rule::in(['USER_BUSY', 'USER_BUSY,CALL_REJECTED']),
+            ],
+
             'timeout_action' => [
                 'sometimes',
                 Rule::in(['extensions', 'ring_groups', 'ivrs', 'business_hours', 'contact_centers', 'ai_agents', 'bridges', 'faxes', 'conferences', 'call_flows', 'dynamic_routes', 'voicemails', 'recordings', 'check_voicemail', 'company_directory', 'hangup']),
@@ -205,6 +210,10 @@ class UpdateRingGroupRequest extends FormRequest
             'ring_group_strategy' => [
                 'description' => 'Ring strategy. Default: enterprise.',
                 'example' => 'sequence',
+            ],
+            'ring_group_fail_on_single_reject' => [
+                'description' => 'Optional FreeSWITCH reject causes that end a simultaneous ring immediately. Send null to turn it off. Allowed values: USER_BUSY or USER_BUSY,CALL_REJECTED.',
+                'example' => 'USER_BUSY,CALL_REJECTED',
             ],
             'ring_group_ringback' => [
                 'description' => 'Ringback tone or tone variable. Default: ${us-ring}',
