@@ -46,6 +46,10 @@ class UpdateRingGroupRequest extends FormRequest
                     // …add any other strategies you support
                 ]),
             ],
+            'ring_group_fail_on_single_reject' => [
+                'nullable',
+                Rule::in(['USER_BUSY', 'USER_BUSY,CALL_REJECTED']),
+            ],
 
             // members may be omitted or empty
             'members'               => ['nullable', 'array'],

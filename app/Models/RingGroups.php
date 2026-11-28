@@ -31,6 +31,7 @@ class RingGroups extends Model
         'ring_group_extension',
         'ring_group_greeting',
         'ring_group_strategy',
+        'ring_group_fail_on_single_reject',
         'ring_group_name',
         'ring_group_call_timeout',
         'ring_group_timeout_app',

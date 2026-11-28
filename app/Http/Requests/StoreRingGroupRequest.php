@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\UniqueExtension;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -29,6 +30,10 @@ class StoreRingGroupRequest extends FormRequest
                 new UniqueExtension(),
             ],
             'ring_group_description'   => ['nullable', 'string', 'max:150'],
+            'ring_group_fail_on_single_reject' => [
+                'nullable',
+                Rule::in(['USER_BUSY', 'USER_BUSY,CALL_REJECTED']),
+            ],
 
         ];
     }

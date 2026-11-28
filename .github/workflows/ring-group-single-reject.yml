@@ -1,0 +1,93 @@
+name: Ring group single reject
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ring-group-single-reject.yml'
+      - 'app/Data/Api/V1/RingGroupData.php'
+      - 'app/Http/Controllers/Api/V1/RingGroupController.php'
+      - 'app/Http/Requests/Api/V1/StoreRingGroupRequest.php'
+      - 'app/Http/Requests/Api/V1/UpdateRingGroupRequest.php'
+      - 'app/Http/Requests/StoreRingGroupRequest.php'
+      - 'app/Http/Requests/UpdateRingGroupRequest.php'
+      - 'app/Models/RingGroups.php'
+      - 'app/Services/RingGroupService.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'database/migrations/2026_11_28_000001_add_fail_on_single_reject_to_v_ring_groups_table.php'
+      - 'resources/freeswitch_scripts/app/ring_groups/index.lua'
+      - 'resources/js/Pages/components/forms/UpdateRingGroupForm.vue'
+      - 'resources/views/layouts/xml/ring-group-dial-plan-template.blade.php'
+      - 'tests/Unit/RingGroupSingleRejectTest.php'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ring-group-single-reject.yml'
+      - 'app/Data/Api/V1/RingGroupData.php'
+      - 'app/Http/Controllers/Api/V1/RingGroupController.php'
+      - 'app/Http/Requests/Api/V1/StoreRingGroupRequest.php'
+      - 'app/Http/Requests/Api/V1/UpdateRingGroupRequest.php'
+      - 'app/Http/Requests/StoreRingGroupRequest.php'
+      - 'app/Http/Requests/UpdateRingGroupRequest.php'
+      - 'app/Models/RingGroups.php'
+      - 'app/Services/RingGroupService.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'database/migrations/2026_11_28_000001_add_fail_on_single_reject_to_v_ring_groups_table.php'
+      - 'resources/freeswitch_scripts/app/ring_groups/index.lua'
+      - 'resources/js/Pages/components/forms/UpdateRingGroupForm.vue'
+      - 'resources/views/layouts/xml/ring-group-dial-plan-template.blade.php'
+      - 'tests/Unit/RingGroupSingleRejectTest.php'
+
+concurrency:
+  group: ring-group-single-reject-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Focused PHP test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out FusionPBX runtime files
+        uses: actions/checkout@v4
+        with:
+          repository: nemerald-voip/fusionpbx
+          ref: 9bc972222292a7e759c7c118e9e07cbb0e3fc6ec
+          path: public
+          sparse-checkout: |
+            resources/classes
+            resources/fpdi
+            resources/tcpdf
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: ldap, simplexml
+          tools: composer:v2
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php-8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php-8.4-
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint changed PHP
+        run: |
+          php -l app/Data/Api/V1/RingGroupData.php
+          php -l app/Http/Controllers/Api/V1/RingGroupController.php
+          php -l app/Http/Requests/Api/V1/StoreRingGroupRequest.php
+          php -l app/Http/Requests/Api/V1/UpdateRingGroupRequest.php
+          php -l app/Http/Requests/StoreRingGroupRequest.php
+          php -l app/Http/Requests/UpdateRingGroupRequest.php
+          php -l app/Models/RingGroups.php
+          php -l database/migrations/2026_11_28_000001_add_fail_on_single_reject_to_v_ring_groups_table.php
+          php -l tests/Unit/RingGroupSingleRejectTest.php
+      - name: Run focused ring group tests
+        run: php artisan test tests/Unit/RingGroupSingleRejectTest.php
+      - name: Confirm translation catalogs are synchronized
+        run: |
+          php artisan lang:sync
+          git diff --exit-code -- resources/lang
