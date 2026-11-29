@@ -634,6 +634,7 @@ class ProvisioningController extends Controller
                             'device_profile_uuid',
                             'profile_key_id',
                             'profile_key_category',
+                            'profile_key_vendor',
                             'profile_key_type',
                             'profile_key_line',
                             'profile_key_value',
@@ -1315,7 +1316,12 @@ class ProvisioningController extends Controller
 
     private function getEffectiveDeviceKeysByArea(Devices $device, array $settings = []): array
     {
-        $profileKeys = collect($device->profile?->keys ?? []);
+        $deviceVendor = strtolower((string) $device->device_vendor);
+        $profileKeys = collect($device->profile?->keys ?? [])->filter(function ($key) use ($deviceVendor) {
+            $keyVendor = $key->profile_key_vendor;
+
+            return $keyVendor === null || strtolower((string) $keyVendor) === $deviceVendor;
+        });
         $templateKeys = collect($device->keyTemplate?->keys ?? []);
         $legacyKeys  = collect($device->legacy_keys ?? []);
         $newKeys     = collect($device->keys ?? []);
