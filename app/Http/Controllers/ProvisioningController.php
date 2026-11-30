@@ -1319,8 +1319,11 @@ class ProvisioningController extends Controller
         $deviceVendor = strtolower((string) $device->device_vendor);
         $profileKeys = collect($device->profile?->keys ?? [])->filter(function ($key) use ($deviceVendor) {
             $keyVendor = $key->profile_key_vendor;
+            $normalizedKeyVendor = strtolower((string) $keyVendor);
 
-            return $keyVendor === null || strtolower((string) $keyVendor) === $deviceVendor;
+            return $keyVendor === null
+                || $normalizedKeyVendor === $deviceVendor
+                || ($deviceVendor === 'escene' && $normalizedKeyVendor === 'escene programmable');
         });
         $templateKeys = collect($device->keyTemplate?->keys ?? []);
         $legacyKeys  = collect($device->legacy_keys ?? []);
