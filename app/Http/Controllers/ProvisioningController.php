@@ -60,7 +60,7 @@ class ProvisioningController extends Controller
             'template_uuid' => $device->device_template_uuid,
         ]);
 
-        if (!$ext && $device->device_vendor=='grandstream') {
+        if (!$ext && strtolower((string) $device->device_vendor) === 'grandstream') {
             provisioning_debug('ProvisioningController: no extension found', [
                 'ext' => $ext,
             ]);
@@ -1336,7 +1336,7 @@ class ProvisioningController extends Controller
         ]);
 
         // For Polycom, collapse duplicate line keys before mapping
-        if ($device->device_vendor === 'polycom') {
+        if ($deviceVendor === 'polycom') {
             $templateKeys = collect($this->normalizeNewKeysForPolycom($device, $templateKeys));
             $newKeys = collect($this->normalizeNewKeysForPolycom($device, $device->keys ?? []));
             provisioning_debug('ProvisioningController: normalized Polycom device keys', [
@@ -1808,6 +1808,7 @@ class ProvisioningController extends Controller
      */
     private function mapNewDeviceKeyToLegacyShape(Devices $device, $nk): array
     {
+        $vendor = strtolower((string) $device->device_vendor);
         $type  = strtolower(trim((string) ($nk->key_type ?? '')));
         $id    = (int) ($nk->key_index ?? 0);
         $area  = (string) ($nk->key_area ?? 'main');
@@ -1815,12 +1816,12 @@ class ProvisioningController extends Controller
         $value = $nk->key_value ?? null;
         $label = $nk->key_label ?? null;
 
-        if ($device->device_vendor === 'polycom') {
+        if ($vendor === 'polycom') {
             return $this->mapNewDeviceKeyToPolycomShape($device, $id, $type, $nk);
         }
 
         // Keep existing Grandstream line behavior
-        if ($device->device_vendor === 'grandstream') {
+        if ($vendor === 'grandstream') {
             $line = $line - 1;
             if ($line < 0) {
                 $line = 0;
@@ -1837,7 +1838,7 @@ class ProvisioningController extends Controller
                 if ($lineObj) {
                     $hasExplicitLabel = trim((string) ($label ?? '')) !== '';
 
-                    if (!($device->device_vendor === 'yealink' && $this->isSharedLineValue($lineObj->shared_line ?? null) && ! $hasExplicitLabel)) {
+                    if (!($vendor === 'yealink' && $this->isSharedLineValue($lineObj->shared_line ?? null) && ! $hasExplicitLabel)) {
                         $label = $hasExplicitLabel ? $label : ($lineObj->display_name ?? $lineObj->auth_id ?? null);
                     } else {
                         $label = null;
@@ -1846,7 +1847,7 @@ class ProvisioningController extends Controller
                     $value = $lineObj->auth_id ?? null;
                 }
 
-                if ($device->device_vendor === 'grandstream') {
+                if ($vendor === 'grandstream') {
                     $line = $line - 1;
                     if ($line < 0) {
                         $line = 0;
