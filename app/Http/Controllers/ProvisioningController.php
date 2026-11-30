@@ -1607,6 +1607,14 @@ class ProvisioningController extends Controller
 
     private function buildPolycomLineKeySlots(array $keys): array
     {
+        $hasExplicitLayout = collect($keys)->contains(
+            fn ($key) => in_array($key['type'] ?? null, ['line', 'unassigned'], true)
+        );
+
+        if (!$hasExplicitLayout) {
+            return [];
+        }
+
         $slots = [];
         $slot = 1;
         $lineKeyCounts = $this->buildPolycomLineKeyCounts($keys);
