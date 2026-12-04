@@ -279,7 +279,7 @@ class CallRoutingOptionsService
      */
     public function reverseEngineerCallFlowAction($action)
     {
-        return $this->reverseEngineerApplicationAction($action, 'Call Flow');
+        return $this->reverseEngineerApplicationAction($action, 'Call Flow', true);
     }
 
     /**
@@ -290,7 +290,7 @@ class CallRoutingOptionsService
         return $this->reverseEngineerApplicationAction($action, 'Flag');
     }
 
-    protected function reverseEngineerApplicationAction($action, string $label)
+    protected function reverseEngineerApplicationAction($action, string $label, bool $allowExternal = false)
     {
         try {
             if (!$action) {
@@ -323,7 +323,10 @@ class CallRoutingOptionsService
             // Reverse engineer based on the action type
             switch ($actionType) {
                 case 'transfer':
-                    return $this->reverseEngineerTransferAction("$destination $context $domain_name");
+                    return $this->reverseEngineerTransferAction(
+                        "$destination $context $domain_name",
+                        $allowExternal
+                    );
                     break;
                 case 'lua':
                     $scriptData = implode(' ', array_slice($parts, 1));
@@ -431,7 +434,7 @@ class CallRoutingOptionsService
     /**
      * Reverse engineer a 'transfer' action based on destination_data.
      */
-    protected function reverseEngineerTransferAction($destinationData)
+    protected function reverseEngineerTransferAction($destinationData, bool $allowExternal = false)
     {
         // Extract the extension/identifier from destination_data
         $extension = explode(' ', $destinationData)[0]; // Extracts '0600' from '0600 XML tenant.domain.net'
@@ -470,6 +473,15 @@ class CallRoutingOptionsService
             ->where('extension', $extension)
             ->first();
         if (!$ext) {
+            if ($allowExternal) {
+                return [
+                    'type' => 'external',
+                    'extension' => $extension,
+                    'option' => null,
+                    'name' => $extension,
+                ];
+            }
+
             return [
                 'type' => null,
                 'extension' => null,

@@ -308,6 +308,19 @@ class CallRoutingOptionsServiceTest extends TestCase
         $this->assertSame('600', $forwardOption['extension']);
     }
 
+    public function test_call_flow_reopens_an_unmatched_transfer_as_an_external_number(): void
+    {
+        $domainUuid = (string) Str::uuid();
+
+        $savedOption = (new CallRoutingOptionsService($domainUuid))
+            ->reverseEngineerCallFlowAction('transfer 3653602846 XML account.example.test');
+
+        $this->assertSame('external', $savedOption['type']);
+        $this->assertSame('3653602846', $savedOption['extension']);
+        $this->assertNull($savedOption['option']);
+        $this->assertSame('3653602846', $savedOption['name']);
+    }
+
     private function insertVoicemail(string $domainUuid, string $voicemailId, string $description): string
     {
         $uuid = (string) Str::uuid();

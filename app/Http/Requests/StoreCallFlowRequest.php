@@ -23,13 +23,15 @@ class StoreCallFlowRequest extends FormRequest
             'call_flow_pin_number' => ['nullable', 'string', 'max:255'],
             'call_flow_label' => ['nullable', 'string', 'max:255'],
             'call_flow_sound' => ['nullable', 'string', 'max:255'],
-            'call_flow_action' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Services\CallRoutingOptionsService::destinationTypes())],
+            'call_flow_action' => ['nullable', 'string', \Illuminate\Validation\Rule::in($this->destinationTypes())],
             'call_flow_target' => ['nullable'],
+            'call_flow_external_target' => ['nullable', 'string', 'max:255'],
             'call_flow_destination' => ['nullable', 'string', 'max:1024'],
             'call_flow_alternate_label' => ['nullable', 'string', 'max:255'],
             'call_flow_alternate_sound' => ['nullable', 'string', 'max:255'],
-            'call_flow_alternate_action' => ['nullable', 'string', \Illuminate\Validation\Rule::in(\App\Services\CallRoutingOptionsService::destinationTypes())],
+            'call_flow_alternate_action' => ['nullable', 'string', \Illuminate\Validation\Rule::in($this->destinationTypes())],
             'call_flow_alternate_target' => ['nullable'],
+            'call_flow_alternate_external_target' => ['nullable', 'string', 'max:255'],
             'call_flow_alternate_destination' => ['nullable', 'string', 'max:1024'],
             'call_flow_enabled' => ['required', 'in:true,false'],
             'call_flow_group' => ['nullable', 'string', 'max:255'],
@@ -44,6 +46,7 @@ class StoreCallFlowRequest extends FormRequest
                 $validator,
                 'call_flow_action',
                 'call_flow_target',
+                'call_flow_external_target',
                 'call_flow_destination',
                 true
             );
@@ -52,6 +55,7 @@ class StoreCallFlowRequest extends FormRequest
                 $validator,
                 'call_flow_alternate_action',
                 'call_flow_alternate_target',
+                'call_flow_alternate_external_target',
                 'call_flow_alternate_destination',
                 false
             );
@@ -67,6 +71,13 @@ class StoreCallFlowRequest extends FormRequest
                 'call_flow_group' => $group !== '' ? $group : null,
             ]);
         }
+
+        foreach (['call_flow_external_target', 'call_flow_alternate_external_target'] as $key) {
+            if ($this->has($key)) {
+                $target = trim((string) $this->input($key));
+                $this->merge([$key => $target !== '' ? $target : null]);
+            }
+        }
     }
 
     protected function callFlowUuid(): ?string
@@ -78,11 +89,14 @@ class StoreCallFlowRequest extends FormRequest
         Validator $validator,
         string $actionKey,
         string $targetKey,
+        string $externalTargetKey,
         string $legacyDestinationKey,
         bool $required
     ): void {
         $action = $this->input($actionKey);
-        $target = $this->input($targetKey);
+        $target = $action === 'external'
+            ? $this->input($externalTargetKey)
+            : $this->input($targetKey);
         $legacyDestination = $this->input($legacyDestinationKey);
 
         if (!filled($action) && !filled($legacyDestination)) {
@@ -94,13 +108,21 @@ class StoreCallFlowRequest extends FormRequest
         }
 
         if (filled($action) && $this->requiresTarget($action) && !$this->hasRoutingTarget($target)) {
-            $validator->errors()->add($targetKey, 'Choose a destination.');
+            $validator->errors()->add(
+                $action === 'external' ? $externalTargetKey : $targetKey,
+                $action === 'external' ? __('Enter External Number') : 'Choose a destination.'
+            );
         }
     }
 
     protected function requiresTarget(string $action): bool
     {
-        return \App\Services\CallRoutingOptionsService::requiresTarget($action);
+        return $action === 'external' || \App\Services\CallRoutingOptionsService::requiresTarget($action);
+    }
+
+    protected function destinationTypes(): array
+    {
+        return [...\App\Services\CallRoutingOptionsService::destinationTypes(), 'external'];
     }
 
     protected function hasRoutingTarget(mixed $target): bool

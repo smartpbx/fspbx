@@ -180,9 +180,12 @@ class CallFlowController extends Controller
             $item->call_flow_enabled = 'true';
         }
 
+        $routingTypes = app(CallRoutingOptionsService::class)->routingTypes;
+        $routingTypes[] = ['value' => 'external', 'name' => __('External Number')];
+
         return response()->json([
             'item' => $item,
-            'routing_types' => app(CallRoutingOptionsService::class)->routingTypes,
+            'routing_types' => $routingTypes,
             'sound_options' => getSoundsCollectionGrouped(session('domain_uuid')),
             'group_options' => $this->groupOptions(),
             'routes' => [
