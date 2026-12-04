@@ -42,7 +42,8 @@
                             </div>
 
                             <Vueform v-if="!loading" ref="form$" :endpoint="submitForm" @success="handleSuccess" @error="handleError"
-            @response="handleResponse" :display-errors="false" :default="defaultValues">
+            @response="handleResponse" :display-errors="false" :validate-on="''" :default="defaultValues"
+            @mounted="form => form.disableValidation()">
             <template #empty>
                 <div class="lg:grid lg:grid-cols-12 lg:gap-x-5">
                     <div class="px-2 py-6 sm:px-6 lg:col-span-3 lg:px-0 lg:py-0">
@@ -182,7 +183,7 @@
                                     :search="true" :native="false" :label="$t('Destination Type')" input-type="search"
                                     autocomplete="off" :placeholder="$t('Choose type')" :floating="false" :strict="false"
                                     :columns="{ sm: { container: 6 } }"
-                                    @change="(newValue, oldValue, el$) => handleActionChange(oldValue, el$, 'default_route.call_flow_target')" />
+                                    @change="(newValue, oldValue, el$) => handleActionChange(oldValue, el$, 'default_route.call_flow_target', 'default_route.call_flow_external_target')" />
 
                                 <SelectElement name="call_flow_target"
                                     :items="(query, input) => fetchRoutingTargets(query, input, 'default_route.call_flow_action')"
@@ -191,8 +192,13 @@
                                     autocomplete="off" :placeholder="$t('Choose destination')" :floating="false" :strict="false"
                                     :columns="{ sm: { container: 6 } }" :conditions="[
                                         ['default_route.call_flow_action', 'not_empty'],
-                                        ['default_route.call_flow_action', 'not_in', destinationTypesWithoutTarget]
+                                        ['default_route.call_flow_action', 'not_in', [...destinationTypesWithoutTarget, 'external']]
                                     ]" />
+
+                                <TextElement name="call_flow_external_target" :label="$t('Destination')"
+                                    :placeholder="$t('Enter External Number')" :floating="false"
+                                    :columns="{ sm: { container: 6 } }"
+                                    :conditions="[['default_route.call_flow_action', 'in', ['external']]]" />
 
                                 <TextElement name="call_flow_label" :label="$t('Display Label')"
                                     :placeholder="$t('Example: Day Mode')" :floating="false"
@@ -234,7 +240,7 @@
                                     :search="true" :native="false" :label="$t('Destination Type')" input-type="search"
                                     autocomplete="off" :placeholder="$t('Choose type')" :floating="false" :strict="false"
                                     :columns="{ sm: { container: 6 } }"
-                                    @change="(newValue, oldValue, el$) => handleActionChange(oldValue, el$, 'alternate_route.call_flow_alternate_target')" />
+                                    @change="(newValue, oldValue, el$) => handleActionChange(oldValue, el$, 'alternate_route.call_flow_alternate_target', 'alternate_route.call_flow_alternate_external_target')" />
 
                                 <SelectElement name="call_flow_alternate_target"
                                     :items="(query, input) => fetchRoutingTargets(query, input, 'alternate_route.call_flow_alternate_action')"
@@ -243,8 +249,13 @@
                                     autocomplete="off" :placeholder="$t('Choose destination')" :floating="false" :strict="false"
                                     :columns="{ sm: { container: 6 } }" :conditions="[
                                         ['alternate_route.call_flow_alternate_action', 'not_empty'],
-                                        ['alternate_route.call_flow_alternate_action', 'not_in', destinationTypesWithoutTarget]
+                                        ['alternate_route.call_flow_alternate_action', 'not_in', [...destinationTypesWithoutTarget, 'external']]
                                     ]" />
+
+                                <TextElement name="call_flow_alternate_external_target" :label="$t('Destination')"
+                                    :placeholder="$t('Enter External Number')" :floating="false"
+                                    :columns="{ sm: { container: 6 } }"
+                                    :conditions="[['alternate_route.call_flow_alternate_action', 'in', ['external']]]" />
 
                                 <TextElement name="call_flow_alternate_label" :label="$t('Display Label')"
                                     :placeholder="$t('Example: Night Mode')" :floating="false"
@@ -348,10 +359,16 @@ const defaultValues = computed(() => ({
     call_flow_sound: props.options?.item?.call_flow_sound ?? null,
     call_flow_action: props.options?.item?.call_flow_action ?? null,
     call_flow_target: props.options?.item?.call_flow_target ?? null,
+    call_flow_external_target: props.options?.item?.call_flow_action === "external"
+        ? props.options?.item?.call_flow_target_extension ?? null
+        : null,
     call_flow_alternate_label: props.options?.item?.call_flow_alternate_label ?? null,
     call_flow_alternate_sound: props.options?.item?.call_flow_alternate_sound ?? null,
     call_flow_alternate_action: props.options?.item?.call_flow_alternate_action ?? null,
     call_flow_alternate_target: props.options?.item?.call_flow_alternate_target ?? null,
+    call_flow_alternate_external_target: props.options?.item?.call_flow_alternate_action === "external"
+        ? props.options?.item?.call_flow_alternate_target_extension ?? null
+        : null,
     call_flow_description: props.options?.item?.call_flow_description ?? null,
 }));
 
@@ -410,7 +427,7 @@ const routeCardClass = (status) => currentStatus.value === status
     ? "rounded-lg border border-indigo-600 bg-indigo-50/50 p-5 ring-1 ring-indigo-600"
     : "rounded-lg border border-gray-200 bg-white p-5";
 
-const describeRoute = (actionKey, targetKey) => {
+const describeRoute = (actionKey, targetKey, externalTargetKey) => {
     const action = formValues.value[actionKey];
     const typeName = routingTypes.value.find((type) => type.value === action)?.name ?? action;
 
@@ -422,7 +439,9 @@ const describeRoute = (actionKey, targetKey) => {
         return { destination: typeName, type: null };
     }
 
-    const target = formValues.value[targetKey];
+    const target = action === "external"
+        ? formValues.value[externalTargetKey]
+        : formValues.value[targetKey];
     const targetName = target && typeof target === "object"
         ? (target.name ?? target.extension ?? null)
         : target;
@@ -436,8 +455,8 @@ const describeRoute = (actionKey, targetKey) => {
 const routingSummary = computed(() => {
     const isDefault = currentStatus.value === "true";
     const route = isDefault
-        ? describeRoute("call_flow_action", "call_flow_target")
-        : describeRoute("call_flow_alternate_action", "call_flow_alternate_target");
+        ? describeRoute("call_flow_action", "call_flow_target", "call_flow_external_target")
+        : describeRoute("call_flow_alternate_action", "call_flow_alternate_target", "call_flow_alternate_external_target");
     const routeName = isDefault ? routeCards.value.default.name : routeCards.value.alternate.name;
     const extension = String(formValues.value.call_flow_extension ?? "").trim();
 
@@ -472,18 +491,16 @@ const switchHelpText = computed(() => {
     });
 });
 
-const handleActionChange = (oldValue, el$, targetPath) => {
+const handleActionChange = (oldValue, el$, targetPath, externalTargetPath) => {
     const target = el$.form$.el$(targetPath);
-
-    if (!target) {
-        return;
-    }
+    const externalTarget = el$.form$.el$(externalTargetPath);
 
     if (oldValue !== null && oldValue !== undefined) {
-        target.clear();
+        target?.clear();
+        externalTarget?.clear();
     }
 
-    target.updateItems();
+    target?.updateItems();
 };
 
 const fetchRoutingTargets = async (query, input, actionElementName) => {

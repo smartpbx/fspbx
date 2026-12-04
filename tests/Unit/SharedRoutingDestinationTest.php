@@ -117,6 +117,21 @@ class SharedRoutingDestinationTest extends TestCase
         $this->assertNull(CallRoutingOptionsService::forwardingTarget('recordings', 'greeting.wav'));
     }
 
+    public function test_call_flow_external_number_is_saved_for_default_and_alternate_routes(): void
+    {
+        $data = (new CallFlowService)->buildSaveData([
+            'call_flow_action' => 'external',
+            'call_flow_external_target' => '3653602846',
+            'call_flow_alternate_action' => 'external',
+            'call_flow_alternate_external_target' => '+14165550100',
+        ], null, 'account.example.test');
+
+        $this->assertSame('transfer', $data['call_flow_app']);
+        $this->assertSame('3653602846 XML account.example.test', $data['call_flow_data']);
+        $this->assertSame('transfer', $data['call_flow_alternate_app']);
+        $this->assertSame('+14165550100 XML account.example.test', $data['call_flow_alternate_data']);
+    }
+
     public function test_missing_saved_target_fails_before_the_dialplan_is_written(): void
     {
         session(['domain_name' => 'example.test', 'domain_uuid' => RoutingDestinations::DOMAIN]);

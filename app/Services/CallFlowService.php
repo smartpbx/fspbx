@@ -12,9 +12,11 @@ class CallFlowService
         $destination = $this->buildDestinationAction(
             $validated['call_flow_action'] ?? null,
             $validated['call_flow_target'] ?? null,
+            $validated['call_flow_external_target'] ?? null,
             $validated['call_flow_destination'] ?? null,
             true,
             'call_flow_target',
+            'call_flow_external_target',
             $domainName
         );
 
@@ -27,9 +29,11 @@ class CallFlowService
         $alternateDestination = $this->buildDestinationAction(
             $validated['call_flow_alternate_action'] ?? null,
             $validated['call_flow_alternate_target'] ?? null,
+            $validated['call_flow_alternate_external_target'] ?? null,
             $validated['call_flow_alternate_destination'] ?? null,
             false,
             'call_flow_alternate_target',
+            'call_flow_alternate_external_target',
             $domainName
         );
 
@@ -48,16 +52,37 @@ class CallFlowService
     private function buildDestinationAction(
         ?string $action,
         mixed $target,
+        ?string $externalTarget,
         ?string $legacyDestination,
         bool $required,
         string $targetErrorKey,
+        string $externalTargetErrorKey,
         string $domainName
     ): ?array {
         if (filled($action)) {
+            if ($action === 'external') {
+                return $this->buildExternalDestinationAction($externalTarget, $externalTargetErrorKey, $domainName);
+            }
+
             return $this->buildRoutingDestinationAction($action, $target, $targetErrorKey, $domainName);
         }
 
         return $this->splitDestination($legacyDestination, $required);
+    }
+
+    private function buildExternalDestinationAction(?string $target, string $targetErrorKey, string $domainName): array
+    {
+        $target = $this->routingTargetValue($target);
+        if (blank($target)) {
+            throw ValidationException::withMessages([
+                $targetErrorKey => [__('Enter External Number')],
+            ]);
+        }
+
+        return [
+            'app' => 'transfer',
+            'data' => $target . ' XML ' . $domainName,
+        ];
     }
 
     private function buildRoutingDestinationAction(string $action, mixed $target, string $targetErrorKey, string $domainName): array
