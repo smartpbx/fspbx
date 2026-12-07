@@ -10,7 +10,8 @@ class ChangeStore
 
     public function get(string $id): ?array
     {
-        $path = $this->path($id);
+        // A dry run reads here too, so this must not create the directory.
+        $path = $this->path($id, false);
         clearstatcache(true, $path);
 
         return is_file($path) ? json_decode(file_get_contents($path), true, 64, JSON_THROW_ON_ERROR) : null;
@@ -57,9 +58,9 @@ class ChangeStore
         }
     }
 
-    private function path(string $id): string
+    private function path(string $id, bool $create = true): string
     {
-        return $this->directory() . '/' . Input::match($id, self::ID, 'request_id') . '.json';
+        return ($create ? $this->directory() : config('patchbay.change_store')) . '/' . Input::match($id, self::ID, 'request_id') . '.json';
     }
 
     private function directory(): string

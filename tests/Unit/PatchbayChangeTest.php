@@ -222,6 +222,82 @@ class PatchbayChangeTest extends TestCase
         $this->assertSame(2, $answer['cache']['stale_entries']);
     }
 
+    /** @dataProvider roles */
+    public function test_a_dry_run_finds_an_old_cache_file_that_came_back(string $role): void
+    {
+        $file = $this->work . '/cache/dialplan.public';
+        $this->cacheDialplan('public', self::DID_DIALPLAN);
+        $old = file_get_contents($file);
+        $this->assertSame('verified', $this->did('1002', '1001')['outcome']);
+        $check = fn () => $this->send('did_repoint', ['did' => '+16135550100', 'target_extension' => '1002'], role: $role, dryRun: true);
+        $this->assertSame(0, $check()['cache']['stale_entries']);
+
+        // Copies that FreeSWITCH never reads. Syncthing puts its mark before the last dot.
+        foreach (['dialplan.sync-conflict-20261207-193000-ABCDEFG.public', 'dialplan.public.sync-conflict-20261207-193000-ABCDEFG.16135550100',
+            'dialplan.public.sync-conflict-20261207-193000-ABCDEFG', 'dialplan.public.0b5c.tmp', '.syncthing.dialplan.public.tmp'] as $copy) {
+            file_put_contents($this->work . '/cache/' . $copy, $old);
+        }
+        $this->assertSame(0, $check()['cache']['stale_entries']);
+
+        file_put_contents($file, $old);
+        $answer = $check();
+        $this->assertSame(['noop', ['target' => '1002'], 1], [$answer['outcome'], $answer['before'], $answer['cache']['stale_entries']]);
+        $this->assertSame($old, file_get_contents($file));
+
+        // An entry that matches the database is not stale.
+        $this->cacheDialplan('public', self::DID_DIALPLAN);
+        $this->assertSame(0, $check()['cache']['stale_entries']);
+    }
+
+    /** @dataProvider roles */
+    public function test_every_verb_can_be_looked_at_again_without_expected_before(string $role): void
+    {
+        $off = ['enabled' => false, 'destination' => null];
+        Storage::disk('recordings')->put(self::NAME . '/old.wav', 'old');
+        $changes = [
+            'did_repoint' => [['did' => '+16135550100', 'target_extension' => '3101'], ['target' => '1001']],
+            'device_line_disable' => [['mac' => '00005e0053af', 'line_number' => 2, 'extension' => '1004'], ['enabled' => true]],
+            'call_forward_bulk_set' => [['items' => [['extension' => '1001', 'destination' => '1002']]], ['items' => [['extension' => '1001'] + $off]]],
+            'business_hours_set' => [['business_hours_extension' => '9200', 'periods' => [
+                ['day' => 'sun', 'start' => '10:00', 'end' => '14:00', 'target_extension' => '*993101'],
+                ['day' => 'mon', 'start' => '08:30', 'end' => '17:00'],
+            ]], ['periods' => [['day' => 'mon', 'start' => '09:00', 'end' => '17:00', 'target_extension' => '1001']]]],
+            'greeting_generate' => [['target_kind' => 'ivr', 'target_extension' => '9150', 'text' => 'Hello there.', 'voice' => 'nova'], ['greeting' => 'old.wav']],
+        ];
+        foreach ($changes as $verb => [$args, $before]) {
+            $look = function (string $verb, array $args) use ($role): array {
+                $this->speech(null, 0);
+                $files = $this->files();
+                $answer = $this->send($verb, $args, role: $role, dryRun: true);
+                $this->assertSame($files, $this->files(), $verb);
+                $this->assertTrue($answer['ok'], json_encode($answer));
+                $this->assertSame(0, $answer['cache']['stale_entries'], $verb);
+
+                return $answer;
+            };
+            $this->assertSame(['planned', $before], [$look($verb, $args)['outcome'], $look($verb, $args)['before']]);
+
+            $this->speech('Hello there.');
+            $apply = $args + ['expected_before' => $before];
+            if ($verb === 'call_forward_bulk_set') {
+                $apply = ['items' => [$args['items'][0] + ['expected_before' => $off]]];
+            }
+            $after = $this->send($verb, $apply, 'apply-' . $verb)['after'];
+            $live = array_diff_key($after, ['transcript' => true]);
+            $this->assertSame($live, $look($verb, $args)['before']);
+
+            $undo = ['change_request_id' => 'apply-' . $verb];
+            $this->assertSame(['planned', $live], [$look('undo', $undo)['outcome'], $look('undo', $undo)['before']]);
+            $this->assertSame('verified', $this->send('undo', $undo + ['expected_before' => $after])['outcome']);
+            $this->assertSame(['noop', $before], [$look('undo', $undo)['outcome'], $look('undo', $undo)['before']]);
+        }
+    }
+
+    public static function roles(): array
+    {
+        return ['active' => ['active'], 'standby' => ['standby']];
+    }
+
     public function test_standby_waits_for_the_row_and_never_writes_it(): void
     {
         $late = $this->did('1002', '1001', 'change-0001', 'standby');
@@ -243,6 +319,12 @@ class PatchbayChangeTest extends TestCase
         $this->assertSame('verified', $this->did('1001', '1002')['outcome']);
         $this->assertSame('verified', $this->send('undo', $undo, role: 'standby')['outcome']);
         $this->assertRefused('undo_not_available', $this->send('undo', ['change_request_id' => 'never-seen'] + $undo));
+    }
+
+    public function test_an_undo_dry_run_creates_nothing_on_a_node_without_backups(): void
+    {
+        $this->assertRefused('undo_not_available', $this->send('undo', ['change_request_id' => 'never-seen'], dryRun: true));
+        $this->assertFileDoesNotExist($this->work . '/changes');
     }
 
     public function test_device_line_is_turned_off_only_for_a_dead_extension(): void
@@ -510,13 +592,33 @@ class PatchbayChangeTest extends TestCase
         });
     }
 
-    private function speech(?string $heard): void
+    /** Every file this test can see, with its content. */
+    private function files(): array
     {
-        $this->app->bind(OpenAIService::class, fn () => new class($heard) extends OpenAIService {
-            public function __construct(private ?string $heard) {}
+        $files = [];
+        foreach (File::allFiles($this->work, true) as $file) {
+            $files[$file->getPathname()] = $file->getContents();
+        }
+        foreach (['recordings', 'voicemail'] as $disk) {
+            foreach (Storage::disk($disk)->allFiles() as $file) {
+                $files[$disk . ':' . $file] = Storage::disk($disk)->get($file);
+            }
+        }
+        ksort($files);
+
+        return $files;
+    }
+
+    /** @param int $calls 0 = any speech call fails the test */
+    private function speech(?string $heard, int $calls = 1): void
+    {
+        $this->app->bind(OpenAIService::class, fn () => new class($heard, $calls) extends OpenAIService {
+            public function __construct(private ?string $heard, private int $calls) {}
 
             public function textToSpeech($model = '', $input = '', $voice = 'alloy', $response_format = 'wav', $speed = '1.0')
             {
+                \PHPUnit\Framework\Assert::assertGreaterThan(0, $this->calls, 'A dry run called the speech service.');
+
                 return $model === 'gpt-4o-mini-tts' ? 'RIFF' . $input : throw new \RuntimeException('Wrong model.');
             }
 

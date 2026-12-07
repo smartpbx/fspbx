@@ -16,6 +16,7 @@ class CacheProbe
     public static function dialplan(Dialplans $dialplan, string $context): CacheTarget
     {
         $xml = (string) $dialplan->dialplan_xml;
+        $enabled = (bool) $dialplan->dialplan_enabled;
         $marks = [
             'uuid="' . $dialplan->dialplan_uuid . '"',
             'name="' . htmlspecialchars((string) $dialplan->dialplan_name, ENT_QUOTES | ENT_XML1) . '"',
@@ -28,12 +29,12 @@ class CacheProbe
             fn () => app(DialplanService::class)->clearDialplanCache($context),
             // dialplan.lua joins the stored XML unchanged. The main file holds every enabled
             // dialplan of the context; a child file holds one destination's.
-            function (string $content, bool $main) use ($xml, $marks): bool {
-                if ($xml !== '' && str_contains($content, $xml)) {
+            function (string $content, bool $main) use ($xml, $enabled, $marks): bool {
+                if ($enabled && $xml !== '' && str_contains($content, $xml)) {
                     return false;
                 }
 
-                return $main || str_contains($content, $marks[0]) || str_contains($content, $marks[1]);
+                return ($enabled && $main) || str_contains($content, $marks[0]) || str_contains($content, $marks[1]);
             }
         );
     }
@@ -76,7 +77,8 @@ class CacheProbe
     }
 
     /**
-     * Entries on this node that do not hold the live value. Null = could not read.
+     * Entries on this node that do not match its database as it is now. Clears nothing.
+     * Null = could not read.
      *
      * @param CacheTarget[] $targets
      */
@@ -98,6 +100,10 @@ class CacheProbe
 
         $stale = 0;
         foreach ($names as $name) {
+            // FreeSWITCH never reads a Syncthing conflict copy or a half-written entry.
+            if (str_contains($name, '.sync-conflict-') || str_ends_with($name, '.tmp')) {
+                continue;
+            }
             foreach ($targets as $target) {
                 $main = $name === $target->file;
                 if (! $main && ! ($target->children && str_starts_with($name, $target->file . '.'))) {

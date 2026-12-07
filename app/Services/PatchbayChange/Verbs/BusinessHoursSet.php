@@ -50,12 +50,7 @@ final class BusinessHoursSet extends ChangeVerb
 
         // Both nodes must work out the same default target, so it comes from the request.
         if ($expected !== null) {
-            $targets = array_values(array_unique(array_column($expected['periods'], 'target_extension')));
-            foreach ($periods as &$period) {
-                $period['target_extension'] ??= count($targets) === 1 ? $targets[0]
-                    : throw Refusal::invalid('target_extension is needed: the current periods do not share one target.');
-            }
-            unset($period);
+            $periods = self::withTargets($periods, $expected['periods']);
         }
 
         return [[
@@ -104,15 +99,10 @@ final class BusinessHoursSet extends ChangeVerb
     public function desired(): ?array
     {
         $periods = $this->args['periods'];
-        $default = null;
-        foreach ($periods as &$period) {
-            if (! isset($period['target_extension'])) { // dry run without expected_before
-                $default ??= array_values(array_unique(array_column($this->read()['value']['periods'], 'target_extension')));
-                $period['target_extension'] = count($default) === 1 ? $default[0]
-                    : throw Refusal::invalid('target_extension is needed: the current periods do not share one target.');
-            }
+        // Only a dry run without expected_before still has gaps here.
+        if (count(array_column($periods, 'target_extension')) < count($periods)) {
+            $periods = self::withTargets($periods, $this->read()['value']['periods']);
         }
-        unset($period);
 
         return ['periods' => self::sorted($periods)];
     }
@@ -217,6 +207,25 @@ final class BusinessHoursSet extends ChangeVerb
         }
 
         return $targets;
+    }
+
+    /** A period without a target keeps the target of the same slot, or else the one target all periods share. */
+    private static function withTargets(array $periods, array $current): array
+    {
+        $targets = fn (array $rows) => array_values(array_unique(array_column($rows, 'target_extension')));
+        $shared = $targets($current);
+
+        return array_map(function (array $period) use ($current, $targets, $shared) {
+            if (isset($period['target_extension'])) {
+                return $period;
+            }
+            $slot = $targets(array_filter($current, fn ($row) => [$row['day'], $row['start'], $row['end']]
+                === [$period['day'], $period['start'], $period['end']]));
+            $match = count($slot) === 1 ? $slot : $shared;
+
+            return $period + ['target_extension' => count($match) === 1 ? $match[0]
+                : throw Refusal::invalid('target_extension is needed: the current periods do not share one target.')];
+        }, $periods);
     }
 
     private static function label(string $action, mixed $number): string

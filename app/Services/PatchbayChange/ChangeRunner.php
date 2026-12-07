@@ -149,19 +149,27 @@ class ChangeRunner
         ];
     }
 
+    /**
+     * A dry run. The Hub also uses it, without expected_before, to look at a finished change
+     * again on each node: Syncthing can bring an old cache file back after the clear.
+     * No model call, no file, no cache clear.
+     */
     private function preview(array $change): array
     {
         $verb = $change['verb'];
         $verb->resolve();
-        if ($change['undo'] === null) {
+        $live = $verb->read();
+        if ($change['expected'] !== null) {
+            $this->checkExpected($change, $live['value']);
+        }
+        $done = $this->done($change, $live);
+        if (! $done && $change['undo'] === null) {
             $verb->guard();
         }
-        $live = $verb->read();
-        $this->checkExpected($change, $live['value']);
         $targets = $verb->cacheTargets();
 
         return $this->answer(
-            $this->done($change, $live) ? 'noop' : 'planned',
+            $done ? 'noop' : 'planned',
             $live['value'],
             null,
             $targets,
@@ -321,10 +329,11 @@ class ChangeRunner
                 (int) config('patchbay.standby_file_wait_seconds'),
                 fn () => $this->filesOk($change, $verb)
             );
-            // An undo has to know the old value here too. This node never has the full backup.
-            if ($arrived && $this->store->get($ctx->requestId) === null) {
+            // An undo has to know the old value here too, even when the row came late.
+            // This node never has the full backup.
+            if ($live !== null && $this->store->get($ctx->requestId) === null) {
                 $this->store->put($ctx->requestId, $this->record($ctx, $change, $change['expected']) + [
-                    'after' => $live['value'],
+                    'after' => $arrived ? $live['value'] : null,
                     'files_present' => $verb->filesPresent($change['expected']),
                 ]);
             }
