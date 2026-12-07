@@ -11,6 +11,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +32,9 @@ class PatchbayChangeTest extends TestCase
 
     private string $work;
     private int $requests = 0;
+    /** @var string[] */
+    private array $errors = [];
+    private bool $failureExpected = false;
 
     protected function setUp(): void
     {
@@ -54,6 +58,11 @@ class PatchbayChangeTest extends TestCase
         file_put_contents($this->work . '/config.conf', "cache.method = file\ncache.location = {$this->work}/cache\n");
         Storage::fake('recordings');
         Storage::fake('voicemail');
+        Log::listen(function ($log) {
+            if ($log->level === 'error') {
+                $this->errors[] = json_encode($log->context);
+            }
+        });
         $this->throttle(true);
         $this->schema();
         $this->seedTenant();
@@ -161,6 +170,7 @@ class PatchbayChangeTest extends TestCase
 
         // The build job gives up quietly when its throttle is busy.
         $this->throttle(false);
+        $this->failureExpected = true;
         $this->assertRefused('upstream_unavailable', $this->did('1002', '1001', 'change-0009'));
         $this->assertSame('1001', $this->didTarget());
         $this->assertStringContainsString('1001 XML', DB::table('v_destinations')->where('destination_number', '+16135550100')->value('destination_actions'));
@@ -388,7 +398,12 @@ class PatchbayChangeTest extends TestCase
 
     private function raw(array $request): array
     {
-        return app(ChangeRunner::class)->handle(json_encode($request));
+        $answer = app(ChangeRunner::class)->handle(json_encode($request));
+        if ($this->errors !== [] && ! $this->failureExpected) {
+            $this->fail(implode("\n", $this->errors) . "\n" . json_encode($answer));
+        }
+
+        return $answer;
     }
 
     private function assertRefused(string $code, array $answer): void
