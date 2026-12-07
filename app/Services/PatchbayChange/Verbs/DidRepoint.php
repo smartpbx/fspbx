@@ -166,13 +166,14 @@ final class DidRepoint extends ChangeVerb
                 if (! in_array($row->destination_type, [null, '', 'inbound'], true)) {
                     return false;
                 }
+                // Stored as +16135550100, as 16135550100, or as a prefix and a number.
                 $number = (string) $row->destination_number;
-                if (! str_starts_with($number, '+')) {
-                    $prefix = ltrim((string) $row->destination_prefix, '+');
-                    $number = ($prefix === '' ? '' : '+' . $prefix) . $row->destination_area_code . $number;
-                }
+                $full = '+' . ltrim((string) $row->destination_prefix, '+') . $row->destination_area_code . $number;
 
-                return $numbers->dialplanMatchForDomain($number, $row->domain_uuid)['canonical'] === $this->args['did'];
+                return in_array($this->args['did'], array_map(
+                    fn ($form) => $numbers->dialplanMatchForDomain($form, $row->domain_uuid)['canonical'],
+                    str_starts_with($number, '+') ? [$number] : [$number, $full]
+                ), true);
             })->values()->all();
     }
 
