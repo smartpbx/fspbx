@@ -34,6 +34,64 @@ class PhonebookBuilder
     }
 
     /**
+     * Enabled extensions with directory_visible=true, in extension order.
+     * Same filter the legacy provisioner uses for $contacts when
+     * contact_extensions is on (patchbay#4571).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function extensionDirectory(string $domainUuid): array
+    {
+        $rows = Extensions::query()
+            ->where('domain_uuid', $domainUuid)
+            ->where('enabled', 'true')
+            ->where('directory_visible', 'true')
+            ->orderBy('number_alias')
+            ->orderBy('extension')
+            ->get([
+                'extension',
+                'number_alias',
+                'directory_first_name',
+                'directory_last_name',
+                'effective_caller_id_name',
+            ]);
+
+        $entries = [];
+        foreach ($rows as $row) {
+            $number = is_numeric($row->extension)
+                ? (string) $row->extension
+                : (string) ($row->number_alias ?? '');
+            if ($number === '') {
+                continue;
+            }
+
+            $first = trim((string) ($row->directory_first_name ?? ''));
+            $last = trim((string) ($row->directory_last_name ?? ''));
+            if ($first !== '') {
+                $name = trim($first . ' ' . $last);
+            } else {
+                $name = trim((string) ($row->effective_caller_id_name ?? ''));
+                $parts = explode(' ', $name);
+                $first = (string) array_shift($parts);
+                $last = trim(implode(' ', $parts));
+                $name = trim($first . ' ' . $last);
+            }
+            if ($name === '') {
+                $name = $number;
+            }
+
+            $entries[] = [
+                'first_name' => $first,
+                'last_name' => $last,
+                'name' => $name,
+                'numbers' => [$number],
+            ];
+        }
+
+        return $entries;
+    }
+
+    /**
      * Build a single merged directory from several phonebooks (used by
      * Grandstream, which downloads one phonebook.xml per device). Each phonebook
      * becomes its own directory group, numbered in the order given.

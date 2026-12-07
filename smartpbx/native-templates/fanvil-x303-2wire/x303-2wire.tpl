@@ -1,4 +1,4 @@
-{{-- version: 1.0.2 --}}
+{{-- version: 1.0.3 --}}
 {{-- Custom template: Fanvil X303-2 Wire. Ported from legacy fanvil/x303-2wire; cloned from stock XU Series 1.1.3. --}}
 {{-- See smartpbx/native-templates/fanvil-x303-2wire/VERIFY.md --}}
 
@@ -13,6 +13,31 @@
         ['1', 'true', 'yes', 'on'],
         true
     ) ? 1 : 0;
+
+    // patchbay#4519 / FusionPBX b57d57de. Empty unless syslog is on.
+    $fanvilOutputDevice = ($s('fanvil_syslog_enable') == '1')
+        ? 'syslog'
+        : match (strtolower(trim((string) ($settings['fanvil_output_device'] ?? '')))) {
+            'syslog' => 'syslog',
+            'stdout' => 'stdout',
+            'syslog,stdout', 'stdout,syslog' => 'syslog,stdout',
+            default => '',
+        };
+
+    // patchbay#4571. xmlContact index 1 stays empty unless this URL is set,
+    // so an unset setting leaves the mac.cfg byte-identical.
+    $xmlContact1Url = trim((string) ($settings['fanvil_xml_contact_1_url'] ?? ''));
+    $xmlContact1Name = '';
+    $xmlContact1User = '';
+    $xmlContact1Pass = '';
+    if ($xmlContact1Url !== '') {
+        $xmlContact1Name = trim((string) ($settings['fanvil_xml_contact_1_name'] ?? ''));
+        if ($xmlContact1Name === '') {
+            $xmlContact1Name = 'Extensions';
+        }
+        $xmlContact1User = (string) ($settings['http_auth_username'] ?? '');
+        $xmlContact1Pass = (string) ($settings['http_auth_password'] ?? '');
+    }
 
     // Legacy $account.N.field. Lines are keyed by line number.
     $L = static fn (int $n, string $f) => $lines[$n][$f] ?? '';
@@ -1388,10 +1413,10 @@
             <SearchType>0</SearchType>
         </ldap>
         <xmlContact index="1">
-            <Name></Name>
-            <Addr></Addr>
-            <UserName></UserName>
-            <PassWd></PassWd>
+            <Name>{{ $xmlContact1Name }}</Name>
+            <Addr>{{ $xmlContact1Url }}</Addr>
+            <UserName>{{ $xmlContact1User }}</UserName>
+            <PassWd>{{ $xmlContact1Pass }}</PassWd>
             <Sipline>-1</Sipline>
             <BindLine>-1</BindLine>
             <PhonebookType>0</PhonebookType>
@@ -1661,7 +1686,7 @@
     <log>
         <Level>ERROR</Level>
         <Style>level,tag</Style>
-        <OutputDevice>{{ $s('fanvil_syslog_enable') == '1' ? ',syslog' : 'stdout' }}</OutputDevice>
+        <OutputDevice>{{ $fanvilOutputDevice }}</OutputDevice>
         <FileName>platform.log</FileName>
         <FileSize>512KB</FileSize>
         <SyslogTag>platform</SyslogTag>
@@ -1868,6 +1893,25 @@
     </plc>
 </sysConf>
 
+@break
+
+{{-- patchbay#4571. Fanvil XML phonebook of this tenant's extensions.
+     Requested as /prov/{mac}/phonebook.xml. Not part of mac.cfg. --}}
+@case('phonebook.xml')
+<?xml version="1.0" encoding="UTF-8"?>
+<FanvilIPPhoneDirectory>
+<Title>Extensions</Title>
+@foreach (($extension_contacts ?? []) as $row)
+<DirectoryEntry>
+    <Name>{{ $row['name'] ?? '' }}</Name>
+    <Telephone>{{ $row['numbers'][0] ?? '' }}</Telephone>
+    <Mobile></Mobile>
+    <Other></Other>
+    <Ring>0</Ring>
+    <Group>Extensions</Group>
+</DirectoryEntry>
+@endforeach
+</FanvilIPPhoneDirectory>
 @break
 
 @endswitch
