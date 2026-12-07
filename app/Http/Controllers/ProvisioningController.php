@@ -1885,6 +1885,8 @@ class ProvisioningController extends Controller
      */
     private function translateKeyTypeForVendor(?string $vendor, string $keyType): array
     {
+        // Device rows store Yealink/Grandstream as well as yealink/grandstream.
+        $vendor = strtolower((string) $vendor);
         $t = strtolower(trim($keyType));
 
         // Default: passthrough
