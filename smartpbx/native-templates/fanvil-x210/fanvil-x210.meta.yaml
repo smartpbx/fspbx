@@ -13,7 +13,7 @@ base:
   uuid: 3b9563d1-b4bf-41a7-a4ce-ddf51f20b60c
   version: 1.1.3
   source_file: /var/www/fspbx/resources/provisioning/fanvil/XU Series/template.blade.php
-version: 1.1.3-x210.2
+version: 1.1.3-x210.3
 flavors: [mac.cfg]                # same as stock: one @case('mac.cfg')
 changes_vs_stock:
   - dssSide: all 10 side keys written (blank = Type 0), stock wrote max(5, highest)
@@ -24,6 +24,7 @@ changes_vs_stock:
   - RTP: start 16384, quantity 16384, keepalive off (legacy)
   - SoftKeyExitStyle default 1 (legacy)
   - SubExpire from fanvil_subscribe_expires when set, else the line register expiry (patchbay#4456)
+  - OutputDevice empty unless fanvil_syslog_enable is on, then syslog (patchbay#4519)
 provisioning_url:
   tag: sysConf/ap/FlashServerIP
   setting: fanvil_provision_url     # default -> domain -> device chain, same key the legacy x210 file reads
@@ -53,6 +54,7 @@ settings_read:                      # name (default if absent)
     - fanvil_qos_rtp_video/voice/sip (0), fanvil_realm (domain name), fanvil_ringtone_line<N> (default)
     - fanvil_softkey_desktopclick/desktopsoftkey/ringingsoftkey/talkingsoftkey
     - fanvil_stun_port (3478), fanvil_stun_server, fanvil_syslog_enable, fanvil_syslog_server (0.0.0.0), fanvil_syslog_server_port (514)
+    - fanvil_output_device (empty; syslog, stdout, or syslog,stdout). OutputDevice is empty unless fanvil_syslog_enable is on (patchbay#4519)
     - fanvil_time_display (0), fanvil_time_zone_name (UTC), fanvil_video_codec (H264), fanvil_wifi_enable
     - language (en), ntp_server_primary (pool.ntp.org), ntp_server_secondary, voicemail_number
 template_variables: [flavor, settings, lines, side_keys, main_keys, domain_name]

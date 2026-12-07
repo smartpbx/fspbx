@@ -376,6 +376,14 @@ class ProvisioningController extends Controller
             'requested_ext' => strtolower((string) ($ext ?: $this->extensionFromFlavor($flv['flavor']))),
         ];
 
+        // Fanvil X303 phonebook.xml (patchbay#4571). Loaded only for this flavor
+        // so a normal mac.cfg pull does not query the extension table.
+        if (($flv['flavor'] ?? '') === 'phonebook.xml') {
+            $vars['extension_contacts'] = (new PhonebookBuilder())->extensionDirectory(
+                (string) $device->domain_uuid
+            );
+        }
+
         try {
             provisioning_debug('ProvisioningController: rendering provisioning template', [
                 'device_uuid' => (string) $device->device_uuid,
@@ -1061,6 +1069,20 @@ class ProvisioningController extends Controller
 
             return [
                 'flavor' => 'mac.xml',
+                'mime'   => 'application/xml',
+            ];
+        }
+
+        // Fanvil extension phonebook: /prov/{mac}/phonebook.xml (patchbay#4571).
+        // DigestProvisionAuth already resolves the device from the MAC segment
+        // when the basename is the fixed name phonebook.xml.
+        if ($vendor === 'fanvil' && $extLower === 'xml' && preg_match('#(^|/)phonebook\.xml$#i', $raw)) {
+            provisioning_debug('ProvisioningController: matched Fanvil phonebook flavor', [
+                'device_uuid' => (string) $device->device_uuid,
+            ]);
+
+            return [
+                'flavor' => 'phonebook.xml',
                 'mime'   => 'application/xml',
             ];
         }

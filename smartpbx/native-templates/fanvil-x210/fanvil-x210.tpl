@@ -5,7 +5,7 @@
      first line (legacy: 36000); TimeZone blank unless fanvil_time_zone is set (legacy); legacy RTP range;
      SoftKeyExitStyle 1. FlashServerIP comes from fanvil_provision_url (default -> domain -> device); when unset it
      falls back to https://<domain>/app/provision exactly as legacy, so assigning the template never moves a phone. --}}
-{{-- version: 1.1.3-x210.2 --}}
+{{-- version: 1.1.3-x210.3 --}}
 
 @switch($flavor)
 
@@ -34,6 +34,22 @@
             ['1', 'true', 'yes', 'on'],
             true
         ) ? 1 : 0;
+    };
+
+    // patchbay#4519 / FusionPBX b57d57de. Empty unless syslog is on.
+    // fanvil_syslog_enable=1 renders "syslog" (not stdout and not ",syslog").
+    // fanvil_output_device may still force syslog, stdout, or syslog,stdout.
+    $fanvilOutputDevice = static function () use ($settings, $enabled): string {
+        if ($enabled('fanvil_syslog_enable')) {
+            return 'syslog';
+        }
+
+        return match (strtolower(trim((string) ($settings['fanvil_output_device'] ?? '')))) {
+            'syslog' => 'syslog',
+            'stdout' => 'stdout',
+            'syslog,stdout', 'stdout,syslog' => 'syslog,stdout',
+            default => '',
+        };
     };
 
     $transportCode = static function ($transport): int {
@@ -359,7 +375,7 @@
     </web>
     <log>
         <Level>INFO</Level>
-        <OutputDevice>{{ $enabled('fanvil_syslog_enable') ? ',syslog' : 'stdout' }}</OutputDevice>
+        <OutputDevice>{{ $fanvilOutputDevice() }}</OutputDevice>
         <SyslogServer>{{ $setting('fanvil_syslog_server', '0.0.0.0') }}</SyslogServer>
         <SyslogServerPort>{{ $setting('fanvil_syslog_server_port', 514) }}</SyslogServerPort>
     </log>

@@ -1,4 +1,4 @@
-{{-- version: 1.0.2 | Fanvil V67 | smartpbx custom native template, ported from the legacy Smarty file (patchbay#4352). SubExpire reads fanvil_subscribe_expires (patchbay#4456). Edit in git: smartpbx/fspbx smartpbx/native-templates/grandstream-algo/ --}}
+{{-- version: 1.0.3 | Fanvil V67 | smartpbx custom native template, ported from the legacy Smarty file (patchbay#4352). SubExpire reads fanvil_subscribe_expires (patchbay#4456). OutputDevice is empty unless syslog is on (patchbay#4519, FusionPBX b57d57de). Edit in git: smartpbx/fspbx smartpbx/native-templates/grandstream-algo/ --}}
 @switch($flavor)
 
 @case('mac.cfg')
@@ -24,6 +24,15 @@
         ['1', 'true', 'yes', 'on'],
         true
     ) ? 1 : 0;
+    // patchbay#4519 / FusionPBX b57d57de. Empty unless syslog is on.
+    $fanvilOutputDevice = (($settings['fanvil_syslog_enable'] ?? null) == '1')
+        ? 'syslog'
+        : match (strtolower(trim((string) ($settings['fanvil_output_device'] ?? '')))) {
+            'syslog' => 'syslog',
+            'stdout' => 'stdout',
+            'syslog,stdout', 'stdout,syslog' => 'syslog,stdout',
+            default => '',
+        };
 @endphp
 <?xml version="1.0" encoding="UTF-8"?>
 <sysConf>
@@ -1778,7 +1787,7 @@
     <log>
         <Level>INFO</Level>
         <Style>level,tag</Style>
-        <OutputDevice>@if(($settings['fanvil_syslog_enable'] ?? null) == '1'),syslog{{ '' }}@else()stdout{{ '' }}@endif()</OutputDevice>
+        <OutputDevice>{{ $fanvilOutputDevice }}</OutputDevice>
         <FileName>platform.log</FileName>
         <FileSize>512KB</FileSize>
         <SyslogTag>platform</SyslogTag>

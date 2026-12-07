@@ -1,5 +1,5 @@
 name: fanvil-v67-smartpbx
-version: 1.0.2
+version: 1.0.3
 vendor: fanvil
 models: "Fanvil V64/V67"
 flavor: "mac.cfg (request <mac>.cfg)"
@@ -54,6 +54,7 @@ settings_read:
   - fanvil_subscribe_expires
   - fanvil_stun_server
   - fanvil_syslog_enable
+  - fanvil_output_device
   - fanvil_syslog_server
   - fanvil_syslog_server_port
   - fanvil_time_display

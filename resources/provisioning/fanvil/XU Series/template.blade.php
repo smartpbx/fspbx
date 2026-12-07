@@ -1,4 +1,4 @@
-{{-- version: 1.1.4 --}}
+{{-- version: 1.1.5 --}}
 
 @switch($flavor)
 
@@ -27,6 +27,20 @@
             ['1', 'true', 'yes', 'on'],
             true
         ) ? 1 : 0;
+    };
+
+    // patchbay#4519 / FusionPBX b57d57de. Empty unless syslog is on.
+    $fanvilOutputDevice = static function () use ($settings, $enabled): string {
+        if ($enabled('fanvil_syslog_enable')) {
+            return 'syslog';
+        }
+
+        return match (strtolower(trim((string) ($settings['fanvil_output_device'] ?? '')))) {
+            'syslog' => 'syslog',
+            'stdout' => 'stdout',
+            'syslog,stdout', 'stdout,syslog' => 'syslog,stdout',
+            default => '',
+        };
     };
 
     $transportCode = static function ($transport): int {
@@ -357,7 +371,7 @@
     </web>
     <log>
         <Level>INFO</Level>
-        <OutputDevice>{{ $enabled('fanvil_syslog_enable') ? ',syslog' : 'stdout' }}</OutputDevice>
+        <OutputDevice>{{ $fanvilOutputDevice() }}</OutputDevice>
         <SyslogServer>{{ $setting('fanvil_syslog_server', '0.0.0.0') }}</SyslogServer>
         <SyslogServerPort>{{ $setting('fanvil_syslog_server_port', 514) }}</SyslogServerPort>
     </log>
