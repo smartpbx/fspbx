@@ -543,6 +543,7 @@ class PatchbayChangeTest extends TestCase
                 . 'insert_date insert_user update_date update_user',
             'v_extensions' => 'extension_uuid domain_uuid extension number_alias user_context effective_caller_id_name enabled password '
                 . 'forward_all_enabled forward_all_destination',
+            'extension_advanced_settings' => 'extension_uuid suspended',
             'v_voicemails' => 'voicemail_uuid domain_uuid voicemail_id voicemail_password voicemail_enabled voicemail_mail_to greeting_id',
             'v_voicemail_greetings' => 'voicemail_greeting_uuid domain_uuid voicemail_id greeting_id greeting_name greeting_filename greeting_description',
             'v_recordings' => 'recording_uuid domain_uuid recording_filename recording_name recording_description insert_date insert_user',
