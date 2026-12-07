@@ -8,6 +8,7 @@ use App\Services\PatchbayChange\Verbs\CallForwardBulkSet;
 use App\Services\PatchbayChange\Verbs\DeviceLineDisable;
 use App\Services\PatchbayChange\Verbs\DidRepoint;
 use App\Services\PatchbayChange\Verbs\GreetingGenerate;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
@@ -28,15 +29,25 @@ class ChangeRunner
         'greeting_generate' => GreetingGenerate::class,
     ];
 
-    private const MAX_REQUEST = 20480;
+    /** 16 KiB of arguments can grow fourfold as ASCII JSON. Same cap as pbx-fspbx-change. */
+    public const MAX_REQUEST = 65536;
+
+    /** Seconds before pbx-fspbx-change kills PHP, boot included. */
+    private const LIMIT = 33;
+    private const GREETING_LIMIT = 113;
+
+    /** Kept free for the last cache check and read-back. */
+    private const RESERVE = 6;
 
     public function __construct(private ChangeStore $store, private CacheProbe $cache) {}
 
-    public function handle(string $json): array
+    /** @param ?float $started when PHP started */
+    public function handle(string $json, ?float $started = null): array
     {
+        $started ??= microtime(true);
         $echo = ['v' => 1, 'verb' => null, 'request_id' => null];
         try {
-            $answer = $this->run($json, $echo);
+            $answer = $this->run($json, $started, $echo);
         } catch (Refusal $refusal) {
             $answer = ['ok' => false, 'refusal' => $refusal->refusal, 'detail' => mb_substr($refusal->getMessage(), 0, 300)];
         } catch (Throwable $error) {
@@ -49,7 +60,7 @@ class ChangeRunner
         return $echo + $answer;
     }
 
-    private function run(string $json, array &$echo): array
+    private function run(string $json, float $started, array &$echo): array
     {
         $request = strlen($json) <= self::MAX_REQUEST ? json_decode($json, true, 16) : null;
         if (! is_array($request)) {
@@ -79,7 +90,8 @@ class ChangeRunner
         // The dialplan generators read these, and write broken transfers without them.
         session(['domain_uuid' => $domainUuid, 'domain_name' => $domainName]);
 
-        $ctx = new ChangeContext($domainUuid, $domainName, $id, $role, $dryRun);
+        $deadline = $started + ($verb === 'greeting_generate' ? self::GREETING_LIMIT : self::LIMIT);
+        $ctx = new ChangeContext($domainUuid, $domainName, $id, $role, $dryRun, $deadline);
         $change = $verb === 'undo' ? $this->undo($ctx, $request['args']) : $this->change($ctx, $verb, $request['args']);
 
         return match (true) {
@@ -95,6 +107,8 @@ class ChangeRunner
         if (DB::connection()->getDriverName() !== 'pgsql') {
             return;
         }
+        DB::statement("SET lock_timeout = '5s'");
+        DB::statement("SET statement_timeout = '10s'");
         if ($role === 'standby' || $dryRun) {
             DB::statement('SET default_transaction_read_only = on');
         } elseif (DB::scalar('SELECT pg_is_in_recovery()')) {
@@ -176,13 +190,19 @@ class ChangeRunner
         $this->checkExpected($change, $live['value']);
         if ($this->done($change, $live)) {
             $targets = $verb->cacheTargets();
+            $stale = $this->cache->clear($targets);
+            $ok = $stale === 0 && $this->filesOk($change, $verb);
 
-            return $this->answer('noop', $live['value'], $live['value'], $targets, $this->cache->staleEntries($targets), $this->plan($change));
+            return $this->answer($ok ? 'noop' : 'verification_failed', $live['value'], $live['value'], $targets, $stale, $this->plan($change));
         }
         if ($change['undo'] === null) {
             $verb->prepare();
         } elseif (($change['undo']['files_present'] ?? false) && ! $verb->filesPresent($change['undo']['before'])) {
             throw new Refusal('undo_not_available', 'The old file is gone. Nothing changed.');
+        }
+
+        if ($ctx->secondsLeft() < 2 * self::RESERVE) {
+            throw Refusal::unavailable('FsPBX was too slow to make the change safely. Nothing changed.');
         }
 
         $saved = $committing = false;
@@ -210,6 +230,9 @@ class ChangeRunner
                 $verb->resolve();
                 if (! $this->done($change, $verb->read())) {
                     throw new RuntimeException('The new value did not take.');
+                }
+                if ($ctx->secondsLeft() < self::RESERVE) {
+                    throw new RuntimeException('No time left to verify the change.');
                 }
                 $committing = true;
             });
@@ -273,7 +296,7 @@ class ChangeRunner
     {
         $verb = $change['verb'];
         $live = $first = null;
-        $arrived = $this->waitFor((int) config('patchbay.standby_wait_seconds'), function () use ($change, $verb, &$live, &$first) {
+        $arrived = $this->waitFor($ctx, (int) config('patchbay.standby_wait_seconds'), function () use ($change, $verb, &$live, &$first) {
             try {
                 $verb->resolve();
                 $live = $verb->read();
@@ -294,6 +317,7 @@ class ChangeRunner
                 $stale = $this->cache->clear($targets);
             }
             $ok = $arrived && $stale === 0 && $this->waitFor(
+                $ctx,
                 (int) config('patchbay.standby_file_wait_seconds'),
                 fn () => $this->filesOk($change, $verb)
             );
@@ -320,9 +344,9 @@ class ChangeRunner
         );
     }
 
-    private function waitFor(int $seconds, callable $ready): bool
+    private function waitFor(ChangeContext $ctx, int $seconds, callable $ready): bool
     {
-        $deadline = microtime(true) + $seconds;
+        $deadline = min(microtime(true) + $seconds, $ctx->deadline - self::RESERVE);
         while (! $ready()) {
             if (microtime(true) >= $deadline) {
                 return false;
@@ -425,6 +449,8 @@ class ChangeRunner
             'error' => $error::class,
             'code' => (string) $error->getCode(),
             'at' => basename($error->getFile()) . ':' . $error->getLine(),
+            // Placeholders only, never the bindings.
+            'sql' => $error instanceof QueryException ? $error->getSql() : null,
         ]);
     }
 

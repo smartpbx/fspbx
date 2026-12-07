@@ -13,7 +13,14 @@ final class ChangeContext
         public readonly string $requestId,
         public readonly string $role,
         public readonly bool $dryRun,
+        /** pbx-fspbx-change kills PHP at this time. */
+        public readonly float $deadline,
     ) {}
+
+    public function secondsLeft(): float
+    {
+        return $this->deadline - microtime(true);
+    }
 
     public function standby(): bool
     {

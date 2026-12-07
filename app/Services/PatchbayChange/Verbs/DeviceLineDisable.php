@@ -24,7 +24,7 @@ final class DeviceLineDisable extends ChangeVerb
 
         return [[
             'mac' => Input::match($mac, '/^[0-9a-f]{12}$/D', 'mac'),
-            'line_number' => Input::match(is_int($line) ? (string) $line : $line, '/^[1-9]\d{0,2}$/D', 'line_number'),
+            'line_number' => Input::match(is_int($line) ? (string) $line : $line, '/^(0|[1-9]\d{0,2})$/D', 'line_number'),
             'extension' => Input::match($args['extension'], '/^\d{2,10}$/D', 'extension'),
         ], self::expected($args, $dryRun)];
     }

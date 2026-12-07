@@ -19,7 +19,7 @@ final class BusinessHoursSet extends ChangeVerb
     /** day_of_week holds the FreeSWITCH wday: 1 is Sunday, whatever the migration's comment says. */
     private const DAYS = ['sun' => 1, 'mon' => 2, 'tue' => 3, 'wed' => 4, 'thu' => 5, 'fri' => 6, 'sat' => 7];
     private const TIME = '/^([01]\d|2[0-3]):[0-5]\d$/D';
-    private const MAX = 70;
+    private const MAX = 100;
 
     /** Number column per target type, for the types the business-hours template can render. */
     private const NUMBER = [
@@ -238,7 +238,9 @@ final class BusinessHoursSet extends ChangeVerb
             $period = [
                 'day' => Input::match($item['day'], $live ? '/^(sun|mon|tue|wed|thu|fri|sat|unknown)$/D' : '/^(sun|mon|tue|wed|thu|fri|sat)$/D', 'day'),
                 'start' => Input::match($item['start'], self::TIME, 'start'),
-                'end' => Input::match($item['end'], self::TIME, 'end'),
+                // The generator turns a stored 24:00 into 00:00, which never matches.
+                'end' => $item['end'] !== '24:00' ? Input::match($item['end'], self::TIME, 'end')
+                    : ($live ? '24:00' : throw Refusal::invalid('Use 23:59 for the end of the day.')),
             ];
             if ($live || isset($item['target_extension'])) {
                 $period['target_extension'] = Input::match($item['target_extension'] ?? null, '/^.{1,300}$/Du', 'target_extension');

@@ -159,6 +159,25 @@ class PatchbayChangeTest extends TestCase
         $this->assertRefused('invalid_arguments', $this->did('6000', '1001', 'change-0001'));
     }
 
+    public function test_no_change_starts_without_time_to_verify_it(): void
+    {
+        $request = ['v' => 1, 'verb' => 'did_repoint', 'domain_uuid' => self::DOMAIN, 'request_id' => 'late:1.a', 'role' => 'active', 'dry_run' => false,
+            'args' => ['did' => '+16135550100', 'target_extension' => '1002', 'expected_before' => ['target' => '1001']]];
+
+        $this->assertRefused('upstream_unavailable', app(ChangeRunner::class)->handle(json_encode($request), microtime(true) - 25));
+        $this->assertSame('1001', $this->didTarget());
+        $this->assertSame('verified', $this->raw($request)['outcome']);
+    }
+
+    public function test_a_noop_still_clears_an_old_cache_entry(): void
+    {
+        $this->assertSame('verified', $this->did('1002', '1001')['outcome']);
+        file_put_contents($this->work . '/cache/dialplan.public', '<extension name="old"/>');
+
+        $this->assertSame('noop', $this->did('1002', '1002')['outcome']);
+        $this->assertFileDoesNotExist($this->work . '/cache/dialplan.public');
+    }
+
     public function test_did_refusals_leave_everything_as_it_was(): void
     {
         $this->assertRefused('before_changed', $this->did('1002', '1003'));
@@ -373,7 +392,9 @@ class PatchbayChangeTest extends TestCase
 
     public function test_the_command_prints_exactly_one_json_object(): void
     {
-        $process = new Process([PHP_BINARY, 'artisan', 'patchbay:change'], base_path(), ['APP_ENV' => 'production', 'PATCHBAY_CHANGE_DOMAINS' => '']);
+        // As /usr/local/sbin/pbx-fspbx-change runs it.
+        $process = new Process(['/usr/bin/env', '-i', 'PATH=/usr/bin:/bin', 'HOME=' . $this->work, 'LC_ALL=C.UTF-8',
+            PHP_BINARY, '-d', 'display_errors=stderr', 'artisan', 'patchbay:change', '--no-interaction'], base_path());
         $process->setInput(json_encode(['v' => 1, 'verb' => 'undo', 'domain_uuid' => self::DOMAIN, 'request_id' => 'request-0001',
             'role' => 'active', 'dry_run' => false, 'args' => ['change_request_id' => 'change-0001']]));
         $process->run();
@@ -403,7 +424,37 @@ class PatchbayChangeTest extends TestCase
             $this->fail(implode("\n", $this->errors) . "\n" . json_encode($answer));
         }
 
+        $this->assertShape($answer, $request);
+
         return $answer;
+    }
+
+    /** pbx-diag drops an answer that is not exactly this (pbx_diag/config_change.py, parse_answer). */
+    private function assertShape(array $answer, array $request): void
+    {
+        $json = json_decode(json_encode($answer, JSON_THROW_ON_ERROR));
+        $keys = array_keys(get_object_vars($json));
+        $this->assertSame(1, $json->v);
+        if (! $json->ok) {
+            $this->assertSame(['v', 'verb', 'request_id', 'ok', 'refusal', 'detail'], $keys);
+            $this->assertContains($json->refusal, ['writes_disabled', 'not_in_tenant', 'before_changed', 'invalid_arguments', 'target_not_found',
+                'target_ambiguous', 'transcript_mismatch', 'upstream_unavailable', 'role_mismatch', 'undo_not_available']);
+            $this->assertIsString($json->detail);
+            $this->assertLessThanOrEqual(300, mb_strlen($json->detail));
+
+            return;
+        }
+        $this->assertSame(['v', 'verb', 'request_id', 'ok', 'outcome', 'before', 'after', 'cache', 'plan'], $keys);
+        $this->assertSame([$request['verb'], $request['request_id']], [$json->verb, $json->request_id]);
+        $this->assertContains($json->outcome, $request['dry_run'] ? ['planned', 'noop'] : ['verified', 'noop', 'verification_failed']);
+        $this->assertIsObject($json->before);
+        $this->assertIsObject($json->plan);
+        $this->assertSame(['contexts', 'stale_entries'], array_keys(get_object_vars($json->cache)));
+        $this->assertIsArray($json->cache->contexts);
+        if (! $request['dry_run'] && $json->outcome !== 'verification_failed') {
+            $this->assertIsObject($json->after);
+            $this->assertSame(0, $json->cache->stale_entries);
+        }
     }
 
     private function assertRefused(string $code, array $answer): void

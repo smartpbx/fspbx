@@ -33,7 +33,7 @@ final class DidRepoint extends ChangeVerb
     {
         Input::keys($value, ['target'], [], 'expected_before');
 
-        return ['target' => Input::match($value['target'], '/^.{1,1000}$/Dsu', 'expected_before.target')];
+        return ['target' => Input::match($value['target'], '/^.{0,512}$/Dsu', 'expected_before.target')];
     }
 
     public function resolve(): void
@@ -201,6 +201,6 @@ final class DidRepoint extends ChangeVerb
         }
 
         return $actions === [] ? 'none'
-            : mb_substr(implode('; ', array_map(fn ($action) => trim(implode(' ', $action)), $actions)), 0, 1000);
+            : mb_substr(implode('; ', array_map(fn ($action) => trim(implode(' ', $action)), $actions)), 0, 500);
     }
 }

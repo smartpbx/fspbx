@@ -22,7 +22,10 @@ class PatchbayChange extends Command
         $level = ob_get_level();
         ob_start();
         try {
-            $answer = $runner->handle((string) stream_get_contents(STDIN, 32768));
+            $answer = $runner->handle(
+                (string) stream_get_contents(STDIN, ChangeRunner::MAX_REQUEST + 1),
+                defined('LARAVEL_START') ? LARAVEL_START : null
+            );
         } finally {
             while (ob_get_level() > $level) {
                 ob_end_clean();

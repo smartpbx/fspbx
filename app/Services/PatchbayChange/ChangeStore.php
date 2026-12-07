@@ -5,8 +5,8 @@ namespace App\Services\PatchbayChange;
 /** One 0600 JSON file per request id: the backup for undo, and the proof that the id was used. */
 class ChangeStore
 {
-    /** Request ids become file names. */
-    public const ID = '/^[A-Za-z0-9][A-Za-z0-9_-]{7,63}$/D';
+    /** Request ids become file names. No slash, so always a file in the store. Same rule as pbx-diag. */
+    public const ID = '/^[A-Za-z0-9_.:-]{1,128}$/D';
 
     public function get(string $id): ?array
     {

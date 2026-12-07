@@ -30,7 +30,7 @@ final class CallForwardBulkSet extends ChangeVerb
             }
             $destination = $item['destination'];
             if ($destination !== null) {
-                Input::match($destination, '/^(\+?\d{2,15}|\*99\d{2,10})$/D', 'destination');
+                Input::match($destination, '/^(\+?\d{2,20}|\*99\d{2,10})$/D', 'destination');
                 if ($destination === $extension) {
                     throw Refusal::invalid("Extension {$extension} cannot forward to itself.");
                 }
@@ -65,7 +65,7 @@ final class CallForwardBulkSet extends ChangeVerb
                 'extension' => $extension,
                 'enabled' => Input::bool($item['enabled'], 'expected_before.enabled'),
                 'destination' => $item['destination'] === null ? null
-                    : Input::match($item['destination'], '/^.{1,255}$/Du', 'expected_before.destination'),
+                    : Input::match($item['destination'], '/^.{0,512}$/Du', 'expected_before.destination'),
             ];
         }
         ksort($items, SORT_STRING);

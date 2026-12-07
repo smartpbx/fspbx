@@ -51,7 +51,7 @@ final class GreetingGenerate extends ChangeVerb
     {
         Input::keys($value, ['greeting'], ['transcript'], 'expected_before');
 
-        return ['greeting' => Input::match($value['greeting'], '/^.{0,255}$/Du', 'expected_before.greeting')];
+        return ['greeting' => Input::match($value['greeting'], '/^.{0,512}$/Du', 'expected_before.greeting')];
     }
 
     public function resolve(): void
@@ -94,7 +94,7 @@ final class GreetingGenerate extends ChangeVerb
 
     public function prepare(): void
     {
-        // One attempt each, so the whole change fits the 120 s watchdog.
+        // One attempt each, so the whole change fits the 113 s limit.
         config(['services.openai.speech_max_attempts' => 1, 'services.openai.speech_timeout' => 60]);
         $path = sys_get_temp_dir() . '/patchbay_' . bin2hex(random_bytes(8)) . '.wav';
         try {
