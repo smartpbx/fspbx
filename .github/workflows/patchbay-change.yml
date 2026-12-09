@@ -1,0 +1,84 @@
+name: Patchbay change command
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/patchbay-change.yml'
+      - 'app/Console/Commands/PatchbayChange.php'
+      - 'app/Services/PatchbayChange/**'
+      - 'app/Http/Controllers/BusinessHoursController.php'
+      - 'app/Jobs/BuildDialplanForPhoneNumber.php'
+      - 'app/Models/FusionCache.php'
+      - 'app/Services/DeviceService.php'
+      - 'app/Services/DialplanBuilderService.php'
+      - 'app/Services/DialplanService.php'
+      - 'app/Services/OpenAIService.php'
+      - 'app/Services/PhoneNumberService.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'config/patchbay.php'
+      - 'resources/views/layouts/xml/business-hours-dial-plan-template.blade.php'
+      - 'resources/views/layouts/xml/phone-number-dial-plan-template.blade.php'
+      - 'tests/Unit/PatchbayChangeTest.php'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/patchbay-change.yml'
+      - 'app/Console/Commands/PatchbayChange.php'
+      - 'app/Services/PatchbayChange/**'
+      - 'app/Http/Controllers/BusinessHoursController.php'
+      - 'app/Jobs/BuildDialplanForPhoneNumber.php'
+      - 'app/Models/FusionCache.php'
+      - 'app/Services/DeviceService.php'
+      - 'app/Services/DialplanBuilderService.php'
+      - 'app/Services/DialplanService.php'
+      - 'app/Services/OpenAIService.php'
+      - 'app/Services/PhoneNumberService.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'config/patchbay.php'
+      - 'resources/views/layouts/xml/business-hours-dial-plan-template.blade.php'
+      - 'resources/views/layouts/xml/phone-number-dial-plan-template.blade.php'
+      - 'tests/Unit/PatchbayChangeTest.php'
+
+concurrency:
+  group: patchbay-change-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Focused PHP test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out FusionPBX runtime files
+        uses: actions/checkout@v4
+        with:
+          repository: nemerald-voip/fusionpbx
+          ref: 9bc972222292a7e759c7c118e9e07cbb0e3fc6ec
+          path: public
+          sparse-checkout: |
+            resources/classes
+            resources/fpdi
+            resources/tcpdf
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: ldap, simplexml
+          tools: composer:v2
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php-8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php-8.4-
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint PHP
+        run: |
+          git ls-files -z config/patchbay.php app/Console/Commands/PatchbayChange.php app/Services/PatchbayChange tests/Unit/PatchbayChangeTest.php |
+            xargs -0 -n1 php -l
+      - name: Run Patchbay change tests
+        run: php artisan test tests/Unit/PatchbayChangeTest.php
