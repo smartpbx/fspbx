@@ -811,9 +811,25 @@ cd /var/www/fspbx
 php artisan fspbx:initial-seed
 
 # Check if the command was successful
-if [ $? -eq 0 ]; then
-    print_success "All installation tasks completed successfully!"
-else
+if [ $? -ne 0 ]; then
     print_error "Error occurred during database seeding and FS PBX configuration."
     exit 1
 fi
+
+# FusionPBX's public/ extract does not keep these two Polycom fixes.
+php artisan provision:polycom-legacy-overlay
+if [ $? -ne 0 ]; then
+    print_error "Error applying the legacy Polycom template overlay."
+    exit 1
+fi
+for overlay_file in \
+    "/var/www/fspbx/public/resources/templates/provision/polycom/6.x_old/{\$mac}.cfg" \
+    "/var/www/fspbx/public/resources/templates/provision/polycom/6.x/phoneMAC.cfg"
+do
+    if [ -f "$overlay_file" ]; then
+        sudo chown www-data:www-data "$overlay_file"
+        sudo chmod 644 "$overlay_file"
+    fi
+done
+
+print_success "All installation tasks completed successfully!"

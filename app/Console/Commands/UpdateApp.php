@@ -56,6 +56,7 @@ use App\Console\Commands\Updates\Update198;
 use App\Console\Commands\Updates\Update199;
 use App\Console\Commands\Updates\Update200;
 use App\Console\Commands\Updates\Update201;
+use App\Console\Commands\Updates\Update202;
 use App\Console\Commands\Updates\Update0917;
 use App\Console\Commands\Updates\Update0918;
 use App\Console\Commands\Updates\Update0924;
@@ -73,6 +74,7 @@ use App\Console\Commands\Updates\Update0967;
 use App\Console\Commands\Updates\Update0969;
 use App\Console\Commands\Updates\Update0970;
 use App\Services\GitHubApiService;
+use App\Services\LegacyPolycomTemplateOverlay;
 use Illuminate\Console\Command;
 use Symfony\Component\Process\Process;
 
@@ -188,6 +190,7 @@ class UpdateApp extends Command
             '1.9.9' => Update199::class,
             '2.0.0' => Update200::class,
             '2.0.1' => Update201::class,
+            '2.0.2' => Update202::class,
             // Add more versions as needed
         ];
 
@@ -232,6 +235,11 @@ class UpdateApp extends Command
         // Composer install
         $this->executeCommand('composer install --no-interaction --ignore-platform-reqs');
         $this->executeCommand('composer dump-autoload --no-interaction --ignore-platform-reqs');
+
+        // A public/ replace restores FusionPBX phoneMAC.cfg and can put
+        // 6.x_old fixedDayEnable back to 1. Update202 records the first run.
+        // This call covers every later replace, after the new class can autoload.
+        $this->applyLegacyPolycomTemplateOverlay();
 
         // Cache config and routes
         $this->executeCommand('php artisan config:cache');
@@ -312,6 +320,25 @@ class UpdateApp extends Command
             if ($failOnError) {
                 exit(1);
             }
+        }
+    }
+
+    /**
+     * Keep legacy Polycom templates corrected after public/ is replaced.
+     */
+    protected function applyLegacyPolycomTemplateOverlay(): void
+    {
+        $this->info('Applying legacy Polycom template overlay...');
+
+        try {
+            $result = (new LegacyPolycomTemplateOverlay())->apply(public_path());
+        } catch (\Throwable $exception) {
+            $this->error('Legacy Polycom template overlay failed: '.$exception->getMessage());
+            exit(1);
+        }
+
+        foreach ($result as $template => $status) {
+            $this->info('Legacy Polycom '.$template.': '.$status);
         }
     }
 
