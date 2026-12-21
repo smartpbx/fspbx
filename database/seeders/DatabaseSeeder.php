@@ -1616,6 +1616,46 @@ class DatabaseSeeder extends Seeder
                 'default_setting_enabled'       => true,
                 'default_setting_description'   => 'Fanvil SIP subscription expiry in seconds (SubExpire). Default 600.',
             ],
+            [
+                'default_setting_category'      => 'provision',
+                'default_setting_subcategory'   => 'opus_mode',
+                'default_setting_name'          => 'text',
+                'default_setting_value'         => '',
+                'default_setting_enabled'       => true,
+                'default_setting_description'   => 'Opus mode for Fanvil and Yealink phones. opus-lowbw is narrowband Opus for poor internet. opus-hd is wideband Opus, capped at 32 kbps by FreeSWITCH. Blank keeps the phone on its current codecs. Both modes offer Opus, then G.722, then PCMU.',
+            ],
+            [
+                'default_setting_category'      => 'provision',
+                'default_setting_subcategory'   => 'fanvil_opus_sample_rate',
+                'default_setting_name'          => 'text',
+                'default_setting_value'         => '',
+                'default_setting_enabled'       => true,
+                'default_setting_description'   => 'Fanvil Opus sample rate. 0 is narrowband (8 kHz). 1 is wideband (16 kHz). Blank follows opus_mode, or leaves the phone default when opus_mode is blank.',
+            ],
+            [
+                'default_setting_category'      => 'provision',
+                'default_setting_subcategory'   => 'fanvil_audio_codec_sets',
+                'default_setting_name'          => 'text',
+                'default_setting_value'         => '',
+                'default_setting_enabled'       => true,
+                'default_setting_description'   => 'Fanvil AudioCodecSets list, for example OPUS,G722,PCMU. Blank follows opus_mode, or the template default when opus_mode is blank.',
+            ],
+            [
+                'default_setting_category'      => 'provision',
+                'default_setting_subcategory'   => 'fanvil_voice_codec_map',
+                'default_setting_name'          => 'text',
+                'default_setting_value'         => '',
+                'default_setting_enabled'       => true,
+                'default_setting_description'   => 'Fanvil per-line VoiceCodecMap, for example OPUS,G722,PCMU. Blank follows opus_mode, or the template default when opus_mode is blank.',
+            ],
+            [
+                'default_setting_category'      => 'provision',
+                'default_setting_subcategory'   => 'yealink_codec_opus_samplerate',
+                'default_setting_name'          => 'text',
+                'default_setting_value'         => '',
+                'default_setting_enabled'       => true,
+                'default_setting_description'   => 'Yealink Opus bandwidth written to account.X.codec.opus.para. Use opus-nb, opus-wb, opus-swb, or opus-fb. Blank follows opus_mode. This is not the RTP payload type.',
+            ],
 
 
 

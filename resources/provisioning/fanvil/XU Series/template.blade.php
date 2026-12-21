@@ -1,4 +1,4 @@
-{{-- version: 1.1.4 --}}
+{{-- version: 1.1.5 --}}
 
 @switch($flavor)
 
@@ -72,6 +72,12 @@
         return [1, $value === '' ? '' : "{$value}@{$line}/{$typeCode}"];
     };
 
+    $opus = \App\Services\Provisioning\OpusProvisioning::fanvil(
+        $settings ?? [],
+        'OPUS,PCMU,PCMA,G726-16,G726-24,G726-32,G726-40,G729,G723,iLBC,G722',
+        'OPUS,PCMU,PCMA,G726-32,G729,G723,iLBC,G722'
+    );
+
 @endphp
 <?xml version="1.0" encoding="UTF-8"?>
 <sysConf>
@@ -114,12 +120,15 @@
         <G726-40PayloadType>105</G726-40PayloadType>
         <DtmfPayloadType>101</DtmfPayloadType>
         <OpusPayloadType>107</OpusPayloadType>
+@if ($opus['sample_rate'] !== null)
+        <OpusSampleRate>{{ $opus['sample_rate'] }}</OpusSampleRate>
+@endif
         <RTPInitialPort>10000</RTPInitialPort>
         <RTPPortQuantity>1000</RTPPortQuantity>
         <RTPKeepAlive>1</RTPKeepAlive>
         <SelectYourTone>{{ $setting('fanvil_country_toneset', 11) }}</SelectYourTone>
         <capability>
-            <AudioCodecSets>OPUS,PCMU,PCMA,G726-16,G726-24,G726-32,G726-40,G729,G723,iLBC,G722</AudioCodecSets>
+            <AudioCodecSets>{{ $opus['audio_codec_sets'] }}</AudioCodecSets>
             <VideoCodecSets>{{ $setting('fanvil_video_codec', 'H264') }}</VideoCodecSets>
             <VideoFrameRate>25</VideoFrameRate>
             <VideoBitRate>2000000</VideoBitRate>
@@ -192,7 +201,7 @@
             <DNSMode>{{ $usesDnsSrv ? 1 : 0 }}</DNSMode>
             <Transport>{{ $transportCode($transport) }}</Transport>
             <MWINum>{{ $setting('voicemail_number') }}</MWINum>
-            <VoiceCodecMap>OPUS,PCMU,PCMA,G726-32,G729,G723,iLBC,G722</VoiceCodecMap>
+            <VoiceCodecMap>{{ $opus['voice_codec_map'] }}</VoiceCodecMap>
             <VideoCodecMap>{{ $setting('fanvil_video_codec') }}</VideoCodecMap>
             <CallerIdType>4</CallerIdType>
             <EnableSCA>{{ !empty($line['shared_line']) ? 1 : 0 }}</EnableSCA>
