@@ -45,11 +45,26 @@ class OpusProvisioningTest extends TestCase
         $this->assertSame('opus-nb', OpusProvisioning::yealinkPara(['opus_mode' => 'opus-lowbw']));
         $this->assertSame('opus-wb', OpusProvisioning::yealinkPara(['opus_mode' => 'opus-hd']));
 
-        $settings = OpusProvisioning::yealinkSettings(['opus_mode' => 'opus-hd', 'yealink_codec_pcmu_priority' => '1']);
+        $settings = OpusProvisioning::yealinkSettings([
+            'opus_mode' => 'opus-hd',
+            'yealink_codec_pcmu_priority' => '1',
+            'yealink_codec_pcma_enable' => '1',
+            'yealink_codec_pcma_priority' => '1',
+            'yealink_codec_g729_enable' => '1',
+            'yealink_codec_g729_priority' => '2',
+            'yealink_codec_g726_32_enable' => '1',
+            'yealink_codec_g726_32_priority' => '5',
+            'yealink_codec_g723_53_enable' => '0',
+            'yealink_codec_g723_53_priority' => '1',
+        ]);
         $this->assertSame('1', $settings['yealink_codec_opus_priority']);
         $this->assertSame('2', $settings['yealink_codec_g722_priority']);
         $this->assertSame('3', $settings['yealink_codec_pcmu_priority']);
         $this->assertSame('1', $settings['yealink_codec_opus_enable']);
+        $this->assertSame('4', $settings['yealink_codec_pcma_priority']);
+        $this->assertSame('5', $settings['yealink_codec_g729_priority']);
+        $this->assertSame('5', $settings['yealink_codec_g726_32_priority']);
+        $this->assertSame('1', $settings['yealink_codec_g723_53_priority']);
     }
 
     public function test_explicit_overrides_win_and_invalid_values_are_ignored(): void
@@ -229,6 +244,81 @@ XML;
             'yealink_codec_opus_samplerate' => 'not-a-band',
         ]);
         $this->assertStringContainsString('account.1.codec.opus.para = opus-nb', $invalidWithMode);
+
+        $spaced = $this->renderW80Codec($template, [
+            'opus_mode' => ' OPUS-HD ',
+            'yealink_codec_g729_enable' => '1',
+            'yealink_codec_g729_priority' => '1',
+            'yealink_codec_pcma_enable' => '1',
+            'yealink_codec_pcma_priority' => '3',
+            'yealink_codec_g726_32_enable' => '1',
+            'yealink_codec_g726_32_priority' => '5',
+        ]);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-wb', $spaced);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 1', $spaced);
+        $this->assertStringContainsString('account.1.codec.g722.priority = 2', $spaced);
+        $this->assertStringContainsString('account.1.codec.pcmu.priority = 3', $spaced);
+        $this->assertStringContainsString('account.1.codec.g729.priority = 4', $spaced);
+        $this->assertStringContainsString('account.1.codec.pcma.priority = 6', $spaced);
+        $this->assertStringContainsString('account.1.codec.g726_32.priority = 5', $spaced);
+
+        $band = $this->renderW80Codec($template, ['yealink_codec_opus_samplerate' => ' OPUS-WB ']);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-wb', $band);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 0', $band);
+
+        $kept = $this->renderW80Codec($template, [
+            'yealink_codec_g729_enable' => '1',
+            'yealink_codec_g729_priority' => '1',
+        ]);
+        $this->assertStringContainsString('account.1.codec.g729.priority = 1', $kept);
+        $this->assertStringNotContainsString('codec.opus.para', $kept);
+    }
+
+    public function test_ax83h_and_w611w_normalize_opus_mode(): void
+    {
+        $ax83h = file_get_contents(resource_path('provisioning/yealink/ax83h/{$mac}.cfg'));
+        $this->assertIsString($ax83h);
+        $start = strpos($ax83h, '##                                    Codec');
+        $end = strpos($ax83h, '#                      Account Register');
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $scope = [
+            'opus_mode' => ' OPUS-LOWBW ',
+            'yealink_codec_pcma_enable' => '1',
+            'yealink_codec_pcma_priority' => '1',
+            'row' => ['line_number' => '1'],
+        ];
+        $rendered = $this->renderSmarty(substr($ax83h, $start, $end - $start), $scope);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-nb', $rendered);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 1', $rendered);
+        $this->assertStringContainsString('account.1.codec.g722.priority = 2', $rendered);
+        $this->assertStringContainsString('account.1.codec.pcmu.priority = 3', $rendered);
+        $this->assertStringContainsString('account.1.codec.pcma.priority = 4', $rendered);
+
+        $blankScope = ['row' => ['line_number' => '1']];
+        $blank = $this->renderSmarty(substr($ax83h, $start, $end - $start), $blankScope);
+        $this->assertStringContainsString('account.1.codec.opus.para = 106', $blank);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 0', $blank);
+
+        $w611w = file_get_contents(resource_path('provisioning/fanvil/w611w/{$mac}.xml'));
+        $this->assertIsString($w611w);
+        $rateStart = strpos($w611w, '{if isset($opus_mode)}{assign var="opus_mode_norm"');
+        $rateEnd = strpos($w611w, '</OpusSampleRate>');
+        $this->assertNotFalse($rateStart);
+        $this->assertNotFalse($rateEnd);
+        $hdScope = ['opus_mode' => ' OPUS-HD '];
+        $hdRate = $this->renderSmarty(substr($w611w, $rateStart, $rateEnd - $rateStart), $hdScope);
+        $this->assertStringContainsString('>1', $hdRate);
+        $this->assertSame('opus-hd', $hdScope['opus_mode_norm']);
+
+        preg_match('/<AudioCodecSets>.*<\\/AudioCodecSets>/', $w611w, $audio);
+        $this->assertNotEmpty($audio);
+        $audioOut = $this->renderSmarty($audio[0], $hdScope);
+        $this->assertStringContainsString('>OPUS,G722,PCMU,PCMA,G729,iLBC<', $audioOut);
+
+        $blankW611 = [];
+        $blankRate = $this->renderSmarty(substr($w611w, $rateStart, $rateEnd - $rateStart), $blankW611);
+        $this->assertStringContainsString('>0', $blankRate);
     }
 
     private function renderW80Codec(string $template, array $vars): string
@@ -239,12 +329,12 @@ XML;
         $this->assertNotFalse($end);
         $this->assertGreaterThan($start, $end);
 
-        return $this->renderSmarty(substr($template, $start, $end - $start), $vars + [
-            'row' => ['line_number' => '1'],
-        ]);
+        $scope = $vars + ['row' => ['line_number' => '1']];
+
+        return $this->renderSmarty(substr($template, $start, $end - $start), $scope);
     }
 
-    private function renderSmarty(string $template, array $vars): string
+    private function renderSmarty(string $template, array &$vars): string
     {
         $out = '';
         $length = strlen($template);
@@ -259,6 +349,11 @@ XML;
             $tagEnd = $this->smartyTagEnd($template, $i);
             $tag = substr($template, $i + 1, $tagEnd - $i - 1);
             $trim = ltrim($tag);
+            if (str_starts_with($trim, 'assign ')) {
+                $this->smartyAssign($trim, $vars);
+                $i = $tagEnd + 1;
+                continue;
+            }
             if (preg_match('/^if\s+(.+)$/s', $trim, $matches) === 1) {
                 $blockEnd = $this->smartyBlockEnd($template, $tagEnd + 1);
                 $body = substr($template, $tagEnd + 1, $blockEnd - ($tagEnd + 1));
@@ -290,7 +385,7 @@ XML;
         return $out;
     }
 
-    private function renderSmartyIf(string $condition, string $body, array $vars): string
+    private function renderSmartyIf(string $condition, string $body, array &$vars): string
     {
         $branches = [];
         $buffer = '';
@@ -423,6 +518,11 @@ XML;
     private function smartyParseComparison(string $expression, array $vars, int &$index): bool
     {
         $left = $this->smartyParsePrimary($expression, $vars, $index);
+        if ($this->consumeSmarty($expression, $index, '!=')) {
+            $right = $this->smartyParsePrimary($expression, $vars, $index);
+
+            return (string) $left !== (string) $right;
+        }
         if ($this->consumeSmarty($expression, $index, '==')) {
             $right = $this->smartyParsePrimary($expression, $vars, $index);
 
@@ -507,6 +607,23 @@ XML;
         while ($index < $length && ctype_space($expression[$index])) {
             $index++;
         }
+    }
+
+    private function smartyAssign(string $tag, array &$vars): void
+    {
+        if (preg_match('/^assign\s+var="([A-Za-z_][A-Za-z0-9_]*)"\s+value=""$/', $tag, $matches) === 1) {
+            $vars[$matches[1]] = '';
+
+            return;
+        }
+
+        if (preg_match('/^assign\s+var="([A-Za-z_][A-Za-z0-9_]*)"\s+value=\$([A-Za-z_][A-Za-z0-9_]*)\|regex_replace:"\/\^\\\\s\+\|\\\\s\+\$\/":""\|lower$/', $tag, $matches) === 1) {
+            $vars[$matches[1]] = strtolower(trim((string) ($vars[$matches[2]] ?? '')));
+
+            return;
+        }
+
+        $this->fail('Unsupported Smarty assign: '.$tag);
     }
 
     private function smartyTruthy(mixed $value): bool

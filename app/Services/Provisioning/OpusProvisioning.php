@@ -79,6 +79,22 @@ class OpusProvisioning
         $settings['yealink_codec_pcmu_enable'] = '1';
         $settings['yealink_codec_pcmu_priority'] = '3';
 
+        // Yealink treats 1 as the highest enabled priority. Other enabled
+        // codecs that already use 1, 2, or 3 would tie the mode order, so
+        // shift those three ranks to 4, 5, and 6. Higher ranks stay put.
+        foreach (['ilbc_15_2', 'iLBC', 'ilbc', 'pcma', 'g726_40', 'g726_32', 'g726_24', 'g726_16', 'g723_63', 'g723_53', 'g729'] as $codec) {
+            $enableKey = 'yealink_codec_'.$codec.'_enable';
+            $priorityKey = 'yealink_codec_'.$codec.'_priority';
+            if (! self::enabled($settings[$enableKey] ?? null)) {
+                continue;
+            }
+            $priority = trim((string) ($settings[$priorityKey] ?? ''));
+            $shifted = ['1' => '4', '2' => '5', '3' => '6'][$priority] ?? null;
+            if ($shifted !== null) {
+                $settings[$priorityKey] = $shifted;
+            }
+        }
+
         return $settings;
     }
 
@@ -163,5 +179,16 @@ class OpusProvisioning
     private static function filled(mixed $value): bool
     {
         return $value !== null && trim((string) $value) !== '';
+    }
+
+    private static function enabled(mixed $value): bool
+    {
+        if (! self::filled($value)) {
+            return false;
+        }
+
+        $value = strtolower(trim((string) $value));
+
+        return ! in_array($value, ['0', 'false', 'no', 'off'], true);
     }
 }

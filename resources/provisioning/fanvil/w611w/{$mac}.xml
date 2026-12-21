@@ -76,7 +76,8 @@
         <G726-40PayloadType>105</G726-40PayloadType>
         <DtmfPayloadType>101</DtmfPayloadType>
         <OpusPayloadType>107</OpusPayloadType>
-        <OpusSampleRate>{if isset($fanvil_opus_sample_rate) && ($fanvil_opus_sample_rate == "0" || $fanvil_opus_sample_rate == "1")}{$fanvil_opus_sample_rate}{elseif isset($opus_mode) && $opus_mode == "opus-hd"}1{else}0{/if}</OpusSampleRate>
+        {if isset($opus_mode)}{assign var="opus_mode_norm" value=$opus_mode|regex_replace:"/^\s+|\s+$/":""|lower}{else}{assign var="opus_mode_norm" value=""}{/if}
+        <OpusSampleRate>{if isset($fanvil_opus_sample_rate) && ($fanvil_opus_sample_rate == "0" || $fanvil_opus_sample_rate == "1")}{$fanvil_opus_sample_rate}{elseif $opus_mode_norm == "opus-hd"}1{else}0{/if}</OpusSampleRate>
         <VAD>0</VAD>
         <H264PayloadType>117</H264PayloadType>
         <H264PacketMode>0</H264PacketMode>
@@ -119,7 +120,7 @@
         <H264PacketModeCheck>1</H264PacketModeCheck>
         <NoiseReductionLevel>2</NoiseReductionLevel>
         <capability>
-            <AudioCodecSets>{if isset($fanvil_audio_codec_sets) && $fanvil_audio_codec_sets != ""}{$fanvil_audio_codec_sets}{elseif isset($opus_mode) && ($opus_mode == "opus-hd" || $opus_mode == "opus-lowbw")}OPUS,G722,PCMU,PCMA,G729,iLBC{elseif isset($fanvil_video_codec)}{$fanvil_video_codec}{else}G722,PCMU,PCMA,G729,opus,iLBC{/if}</AudioCodecSets>
+            <AudioCodecSets>{if isset($fanvil_audio_codec_sets) && $fanvil_audio_codec_sets != ""}{$fanvil_audio_codec_sets}{elseif ($opus_mode_norm == "opus-hd" || $opus_mode_norm == "opus-lowbw")}OPUS,G722,PCMU,PCMA,G729,iLBC{elseif isset($fanvil_video_codec)}{$fanvil_video_codec}{else}G722,PCMU,PCMA,G729,opus,iLBC{/if}</AudioCodecSets>
         </capability>
     </mm>
     <sip>
@@ -262,7 +263,7 @@
             <SendANOffCode></SendANOffCode>
             <CWOnCode></CWOnCode>
             <CWOffCode></CWOffCode>
-            <VoiceCodecMap>{if isset($fanvil_voice_codec_map) && $fanvil_voice_codec_map != ""}{$fanvil_voice_codec_map}{elseif isset($opus_mode) && ($opus_mode == "opus-hd" || $opus_mode == "opus-lowbw")}OPUS,G722,PCMU,PCMA,G729,iLBC{else}G722,PCMU,PCMA,G729,opus,iLBC{/if}</VoiceCodecMap>
+            <VoiceCodecMap>{if isset($fanvil_voice_codec_map) && $fanvil_voice_codec_map != ""}{$fanvil_voice_codec_map}{elseif ($opus_mode_norm == "opus-hd" || $opus_mode_norm == "opus-lowbw")}OPUS,G722,PCMU,PCMA,G729,iLBC{else}G722,PCMU,PCMA,G729,opus,iLBC{/if}</VoiceCodecMap>
             <VideoCodecMap></VideoCodecMap>
             <BLFListUri></BLFListUri>
             <BLFServer>{$row.server_address}</BLFServer>
