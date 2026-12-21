@@ -8,8 +8,8 @@
 	<!-- Support asymmetric sample rates -->
         <!--<param name="asymmetric-sample-rates" value="1"/>-->
 
-	<!-- Enable bitrate negotiation -->
-        <!--<param name="bitrate-negotiation" value="1"/>-->
+	<!-- Enable bitrate negotiation. The lower of this cap and the phone's ask is used. -->
+        <param name="bitrate-negotiation" value="1"/>
 
 	<!-- Keep FEC Enabled -->
         <param name="keep-fec-enabled" value="1"/>
@@ -23,7 +23,7 @@
                     the lowest will prevail in this case "20000" is set on the encoder and the corresponding fmtp attribute will be set
                     to instruct the remote encoder to do the same.
         -->
-        <param name="maxaveragebitrate" value="0"/>
+        <param name="maxaveragebitrate" value="32000"/>
         <param name="maxplaybackrate" value="0"/>
 	<!-- Max capture rate, 8000, 12000, 16000, 24000 and 48000 are valid options -->
         <!--<param name="sprop-maxcapturerate" value="0"/>-->

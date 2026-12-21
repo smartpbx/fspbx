@@ -1,4 +1,4 @@
-{{-- version: 1.0.4 --}}
+{{-- version: 1.0.5 --}}
 
 @switch($flavor)
 
@@ -66,6 +66,8 @@
 
     @php
       // codec key => [enable_key, priority_key] in $settings
+      $codecSettings = \App\Services\Provisioning\OpusProvisioning::yealinkSettings($settings ?? []);
+      $opusPara = \App\Services\Provisioning\OpusProvisioning::yealinkPara($settings ?? []);
       $codecMap = [
         'ilbc_15_2kbps'   => ['yealink_codec_ilbc_15_2_enable',   'yealink_codec_ilbc_15_2_priority'],
         'ilbc_13_33kbps'  => ['yealink_codec_iLBC_enable',        'yealink_codec_iLBC_priority'],
@@ -84,12 +86,12 @@
     @endphp
     
     @foreach ($codecMap as $codec => [$enableKey, $prioKey])
-        account.{{ $n }}.codec.{{ $codec }}.enable = {{ $settings[$enableKey] ?? 0 }}
-        account.{{ $n }}.codec.{{ $codec }}.priority = {{ $settings[$prioKey] ?? 0 }}
+        account.{{ $n }}.codec.{{ $codec }}.enable = {{ $codecSettings[$enableKey] ?? 0 }}
+        account.{{ $n }}.codec.{{ $codec }}.priority = {{ $codecSettings[$prioKey] ?? 0 }}
     
     @endforeach
 
-    account.{{ $n }}.codec.opus.para = {{ $settings['yealink_codec_opus_pt'] ?? 106 }}
+    account.{{ $n }}.codec.opus.para = {{ $opusPara }}
 
 @endforeach
 
