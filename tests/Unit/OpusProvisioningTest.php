@@ -160,4 +160,357 @@ XML;
         $this->assertFileExists($path.'.fspbx-opus-cap.bak');
         $this->assertSame("unchanged:{$path}", $patcher->patchFile($path));
     }
+
+    public function test_w80_smarty_template_follows_opus_mode_and_omits_para_when_blank(): void
+    {
+        $template = file_get_contents(resource_path('provisioning/yealink/w80/{$mac}.cfg'));
+        $this->assertIsString($template);
+        $this->assertStringContainsString('{else}{0}{/if}', $template);
+
+        $blank = $this->renderW80Codec($template, []);
+        $this->assertStringNotContainsString('codec.opus.para', $blank);
+        $this->assertStringContainsString('account.1.codec.g722.enable = 0', $blank);
+        $this->assertStringContainsString('account.1.codec.g722.priority = 0', $blank);
+        $this->assertStringContainsString('account.1.codec.pcmu.enable = 0', $blank);
+        $this->assertStringContainsString('account.1.codec.pcmu.priority = 0', $blank);
+        $this->assertStringContainsString('account.1.codec.opus.enable = 0', $blank);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 0', $blank);
+
+        $legacy = $this->renderW80Codec($template, [
+            'yealink_codec_g722_enable' => '1',
+            'yealink_codec_g722_priority' => '4',
+            'yealink_codec_pcmu_enable' => '0',
+            'yealink_codec_pcmu_priority' => '2',
+            'yealink_codec_opus_enable' => '1',
+            'yealink_codec_opus_priority' => '5',
+        ]);
+        $this->assertStringNotContainsString('codec.opus.para', $legacy);
+        $this->assertStringContainsString('account.1.codec.g722.enable = 1', $legacy);
+        $this->assertStringContainsString('account.1.codec.g722.priority = 4', $legacy);
+        $this->assertStringContainsString('account.1.codec.pcmu.enable = 0', $legacy);
+        $this->assertStringContainsString('account.1.codec.pcmu.priority = 2', $legacy);
+        $this->assertStringContainsString('account.1.codec.opus.enable = 1', $legacy);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 5', $legacy);
+
+        $hd = $this->renderW80Codec($template, [
+            'opus_mode' => 'opus-hd',
+            'yealink_codec_opus_priority' => '9',
+            'yealink_codec_g722_priority' => '9',
+            'yealink_codec_pcmu_priority' => '9',
+        ]);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-wb', $hd);
+        $this->assertStringContainsString('account.1.codec.opus.enable = 1', $hd);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 1', $hd);
+        $this->assertStringContainsString('account.1.codec.g722.enable = 1', $hd);
+        $this->assertStringContainsString('account.1.codec.g722.priority = 2', $hd);
+        $this->assertStringContainsString('account.1.codec.pcmu.enable = 1', $hd);
+        $this->assertStringContainsString('account.1.codec.pcmu.priority = 3', $hd);
+
+        $low = $this->renderW80Codec($template, ['opus_mode' => 'opus-lowbw']);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-nb', $low);
+
+        $override = $this->renderW80Codec($template, [
+            'opus_mode' => 'opus-hd',
+            'yealink_codec_opus_samplerate' => '2',
+        ]);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-swb', $override);
+
+        $samplerateOnly = $this->renderW80Codec($template, ['yealink_codec_opus_samplerate' => 'opus-fb']);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-fb', $samplerateOnly);
+        $this->assertStringContainsString('account.1.codec.opus.enable = 0', $samplerateOnly);
+        $this->assertStringContainsString('account.1.codec.opus.priority = 0', $samplerateOnly);
+
+        $invalid = $this->renderW80Codec($template, ['yealink_codec_opus_samplerate' => '<script>']);
+        $this->assertStringNotContainsString('codec.opus.para', $invalid);
+        $this->assertStringNotContainsString('<script>', $invalid);
+
+        $invalidWithMode = $this->renderW80Codec($template, [
+            'opus_mode' => 'opus-lowbw',
+            'yealink_codec_opus_samplerate' => 'not-a-band',
+        ]);
+        $this->assertStringContainsString('account.1.codec.opus.para = opus-nb', $invalidWithMode);
+    }
+
+    private function renderW80Codec(string $template, array $vars): string
+    {
+        $start = strpos($template, "##                                   Codec");
+        $end = strpos($template, "##                                   NAT Settings");
+        $this->assertNotFalse($start);
+        $this->assertNotFalse($end);
+        $this->assertGreaterThan($start, $end);
+
+        return $this->renderSmarty(substr($template, $start, $end - $start), $vars + [
+            'row' => ['line_number' => '1'],
+        ]);
+    }
+
+    private function renderSmarty(string $template, array $vars): string
+    {
+        $out = '';
+        $length = strlen($template);
+        $i = 0;
+        while ($i < $length) {
+            if ($template[$i] !== '{') {
+                $out .= $template[$i];
+                $i++;
+                continue;
+            }
+
+            $tagEnd = $this->smartyTagEnd($template, $i);
+            $tag = substr($template, $i + 1, $tagEnd - $i - 1);
+            $trim = ltrim($tag);
+            if (preg_match('/^if\s+(.+)$/s', $trim, $matches) === 1) {
+                $blockEnd = $this->smartyBlockEnd($template, $tagEnd + 1);
+                $body = substr($template, $tagEnd + 1, $blockEnd - ($tagEnd + 1));
+                $out .= $this->renderSmartyIf($matches[1], $body, $vars);
+                $i = $blockEnd + strlen('{/if}');
+                continue;
+            }
+
+            if (preg_match('/^\$([A-Za-z_][A-Za-z0-9_]*)(?:\.([A-Za-z_][A-Za-z0-9_]*))?$/', trim($tag), $matches) === 1) {
+                $value = $vars[$matches[1]] ?? '';
+                if (isset($matches[2]) && is_array($value)) {
+                    $value = $value[$matches[2]] ?? '';
+                }
+                $out .= is_scalar($value) ? (string) $value : '';
+                $i = $tagEnd + 1;
+                continue;
+            }
+
+            if (preg_match('/^\d+$/', trim($tag)) === 1) {
+                $out .= trim($tag);
+                $i = $tagEnd + 1;
+                continue;
+            }
+
+            $out .= substr($template, $i, $tagEnd - $i + 1);
+            $i = $tagEnd + 1;
+        }
+
+        return $out;
+    }
+
+    private function renderSmartyIf(string $condition, string $body, array $vars): string
+    {
+        $branches = [];
+        $buffer = '';
+        $depth = 0;
+        $current = $condition;
+        $length = strlen($body);
+        $i = 0;
+        while ($i < $length) {
+            if ($body[$i] !== '{') {
+                $buffer .= $body[$i];
+                $i++;
+                continue;
+            }
+
+            $tagEnd = $this->smartyTagEnd($body, $i);
+            $trim = ltrim(substr($body, $i + 1, $tagEnd - $i - 1));
+            if ($depth === 0 && preg_match('/^elseif\s+(.+)$/s', $trim, $matches) === 1) {
+                $branches[] = [$current, $buffer];
+                $buffer = '';
+                $current = $matches[1];
+                $i = $tagEnd + 1;
+                continue;
+            }
+            if ($depth === 0 && ($trim === 'else' || str_starts_with($trim, 'else '))) {
+                $branches[] = [$current, $buffer];
+                $buffer = '';
+                $current = null;
+                $i = $tagEnd + 1;
+                continue;
+            }
+            if (preg_match('/^if(\s|\()/', $trim) === 1) {
+                $depth++;
+            } elseif (str_starts_with($trim, '/if')) {
+                $depth--;
+            }
+            $buffer .= substr($body, $i, $tagEnd - $i + 1);
+            $i = $tagEnd + 1;
+        }
+        $branches[] = [$current, $buffer];
+
+        foreach ($branches as [$branchCondition, $text]) {
+            if ($branchCondition === null || $this->smartyCondition($branchCondition, $vars)) {
+                return $this->renderSmarty($text, $vars);
+            }
+        }
+
+        return '';
+    }
+
+    private function smartyBlockEnd(string $template, int $offset): int
+    {
+        $depth = 1;
+        $length = strlen($template);
+        $i = $offset;
+        while ($i < $length) {
+            $open = strpos($template, '{', $i);
+            $this->assertNotFalse($open);
+            $tagEnd = $this->smartyTagEnd($template, $open);
+            $trim = ltrim(substr($template, $open + 1, $tagEnd - $open - 1));
+            if (preg_match('/^if(\s|\()/', $trim) === 1) {
+                $depth++;
+            } elseif (str_starts_with($trim, '/if')) {
+                $depth--;
+                if ($depth === 0) {
+                    return $open;
+                }
+            }
+            $i = $tagEnd + 1;
+        }
+
+        $this->fail('Unclosed Smarty if in W80 template');
+    }
+
+    private function smartyTagEnd(string $template, int $open): int
+    {
+        $quote = null;
+        $length = strlen($template);
+        for ($i = $open + 1; $i < $length; $i++) {
+            $character = $template[$i];
+            if ($quote !== null) {
+                if ($character === $quote) {
+                    $quote = null;
+                }
+                continue;
+            }
+            if ($character === '"' || $character === "'") {
+                $quote = $character;
+                continue;
+            }
+            if ($character === '}') {
+                return $i;
+            }
+        }
+
+        $this->fail('Unclosed Smarty tag in W80 template');
+    }
+
+    private function smartyCondition(string $expression, array $vars): bool
+    {
+        $index = 0;
+        $value = $this->smartyParseOr($expression, $vars, $index);
+        $this->skipSmartySpace($expression, $index);
+        $this->assertSame(strlen($expression), $index, 'Unparsed Smarty condition: '.substr($expression, $index));
+
+        return $value;
+    }
+
+    private function smartyParseOr(string $expression, array $vars, int &$index): bool
+    {
+        $left = $this->smartyParseAnd($expression, $vars, $index);
+        while ($this->consumeSmarty($expression, $index, '||')) {
+            $right = $this->smartyParseAnd($expression, $vars, $index);
+            $left = $left || $right;
+        }
+
+        return $left;
+    }
+
+    private function smartyParseAnd(string $expression, array $vars, int &$index): bool
+    {
+        $left = $this->smartyParseComparison($expression, $vars, $index);
+        while ($this->consumeSmarty($expression, $index, '&&')) {
+            $right = $this->smartyParseComparison($expression, $vars, $index);
+            $left = $left && $right;
+        }
+
+        return $left;
+    }
+
+    private function smartyParseComparison(string $expression, array $vars, int &$index): bool
+    {
+        $left = $this->smartyParsePrimary($expression, $vars, $index);
+        if ($this->consumeSmarty($expression, $index, '==')) {
+            $right = $this->smartyParsePrimary($expression, $vars, $index);
+
+            return (string) $left === (string) $right;
+        }
+
+        return $this->smartyTruthy($left);
+    }
+
+    private function smartyParsePrimary(string $expression, array $vars, int &$index): mixed
+    {
+        $this->skipSmartySpace($expression, $index);
+        if ($this->consumeSmarty($expression, $index, '(')) {
+            $value = $this->smartyParseOr($expression, $vars, $index);
+            $this->assertTrue($this->consumeSmarty($expression, $index, ')'), 'Missing ) in '.$expression);
+
+            return $value;
+        }
+
+        if ($this->consumeSmarty($expression, $index, 'isset')) {
+            $this->assertTrue($this->consumeSmarty($expression, $index, '('));
+            $this->skipSmartySpace($expression, $index);
+            $this->assertSame('$', $expression[$index] ?? '');
+            $index++;
+            $name = $this->smartyIdent($expression, $index);
+            $this->assertTrue($this->consumeSmarty($expression, $index, ')'));
+
+            return array_key_exists($name, $vars);
+        }
+
+        $this->skipSmartySpace($expression, $index);
+        $character = $expression[$index] ?? '';
+        if ($character === '"' || $character === "'") {
+            $quote = $character;
+            $index++;
+            $end = strpos($expression, $quote, $index);
+            $this->assertNotFalse($end);
+            $value = substr($expression, $index, $end - $index);
+            $index = $end + 1;
+
+            return $value;
+        }
+
+        $this->assertSame('$', $character, 'Unexpected Smarty token in '.$expression);
+        $index++;
+        $name = $this->smartyIdent($expression, $index);
+        if ($this->consumeSmarty($expression, $index, '.')) {
+            $field = $this->smartyIdent($expression, $index);
+            $value = $vars[$name] ?? null;
+
+            return is_array($value) ? ($value[$field] ?? null) : null;
+        }
+
+        return $vars[$name] ?? null;
+    }
+
+    private function smartyIdent(string $expression, int &$index): string
+    {
+        $this->skipSmartySpace($expression, $index);
+        if (preg_match('/[A-Za-z_][A-Za-z0-9_]*/', $expression, $matches, 0, $index) !== 1) {
+            $this->fail('Expected Smarty identifier in '.$expression);
+        }
+        $index += strlen($matches[0]);
+
+        return $matches[0];
+    }
+
+    private function consumeSmarty(string $expression, int &$index, string $token): bool
+    {
+        $this->skipSmartySpace($expression, $index);
+        if (! str_starts_with(substr($expression, $index), $token)) {
+            return false;
+        }
+        $index += strlen($token);
+
+        return true;
+    }
+
+    private function skipSmartySpace(string $expression, int &$index): void
+    {
+        $length = strlen($expression);
+        while ($index < $length && ctype_space($expression[$index])) {
+            $index++;
+        }
+    }
+
+    private function smartyTruthy(mixed $value): bool
+    {
+        return $value !== null && $value !== false && $value !== '' && $value !== 0 && $value !== '0';
+    }
 }
