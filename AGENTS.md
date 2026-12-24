@@ -17,7 +17,7 @@ Long rules live in `docs/agent/` (index: `docs/agent/README.md`) so they are not
 - Call block: the database is the source of truth, Redis is a cache, and Lua fails open if both are down. `docs/agent/call-block.md`.
 - Translations: `resources/lang/{locale}.json`, keyed by the English source string. Wrap copy with `__()` / `trans()` / `$t()` and run `php artisan lang:sync`. `docs/agent/localization.md`.
 - Verify with `php -l`. After frontend changes, `npm run build` when allowed. A Vite sandbox permission error: rerun outside the sandbox when approved. FreeSWITCH issues need `fs_cli` or logs. `docs/agent/verification.md`.
-- Also read before editing: `docs/agent/settings.md`, `docs/agent/freeswitch-modules.md`, `docs/agent/scheduled-announcements.md`, `docs/agent/fax.md`, `docs/agent/logs.md`.
+- Also read before editing: `docs/agent/settings.md`, `docs/agent/freeswitch-modules.md`, `docs/agent/scheduled-announcements.md`, `docs/agent/fax.md`, `docs/agent/logs.md`, `docs/agent/group-messaging.md`.
 
 ## Working Style
 

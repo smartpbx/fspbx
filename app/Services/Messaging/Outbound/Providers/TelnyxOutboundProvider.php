@@ -14,8 +14,6 @@ class TelnyxOutboundProvider implements OutboundProviderInterface
     {
         messaging_webhook_debug('TelnyxOutboundProvider send() started', [
             'message_uuid' => $message->message_uuid,
-            'source' => $message->source,
-            'destination' => $message->destination,
             'type' => $message->type,
         ]);
 
@@ -24,7 +22,6 @@ class TelnyxOutboundProvider implements OutboundProviderInterface
         messaging_webhook_debug('TelnyxOutboundProvider media resolved', [
             'message_uuid' => $message->message_uuid,
             'media_count' => count($mediaUrls),
-            'media_urls' => $mediaUrls,
         ]);
 
         $text = trim((string) ($message->message ?? ''));
@@ -70,11 +67,6 @@ class TelnyxOutboundProvider implements OutboundProviderInterface
             $payload['subject'] = (string) $subject;
         }
 
-        messaging_webhook_debug('TelnyxOutboundProvider request payload', [
-            'message_uuid' => $message->message_uuid,
-            'payload' => $payload,
-        ]);
-
         try {
             $response = Http::withToken($apiKey)
                 ->acceptJson()
@@ -87,7 +79,6 @@ class TelnyxOutboundProvider implements OutboundProviderInterface
             messaging_webhook_debug('TelnyxOutboundProvider response received', [
                 'message_uuid' => $message->message_uuid,
                 'http_status' => $response->status(),
-                'response' => $result,
             ]);
 
             if ($response->successful() && is_array($result) && isset($result['data'])) {

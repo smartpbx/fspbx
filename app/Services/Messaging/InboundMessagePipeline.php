@@ -6,6 +6,7 @@ use App\Jobs\DeliverMessageToEmail;
 use App\Jobs\DeliverMessageToRingotel;
 use App\Services\Messaging\Data\DeliveryStatusEventData;
 use App\Services\Messaging\Data\InboundMessageEventData;
+use App\Services\Messaging\Group\GroupWebhookService;
 use App\Services\Messaging\Providers\MessagingWebhookParser;
 
 class InboundMessagePipeline
@@ -14,6 +15,7 @@ class InboundMessagePipeline
         protected MessageDestinationResolver $resolver,
         protected MessageMediaIngestor $mediaIngestor,
         protected MessageRepository $messages,
+        protected GroupWebhookService $groups,
     ) {}
 
     public function handle(object $event, MessagingWebhookParser $parser): void
@@ -31,6 +33,10 @@ class InboundMessagePipeline
 
     protected function handleInbound(InboundMessageEventData $event, MessagingWebhookParser $parser): void
     {
+        if ($this->groups->handleInbound($event)) {
+            return;
+        }
+
         if ($event->providerReferenceId
             && $this->messages->inboundReferenceExists($event->provider, $event->providerReferenceId)) {
             messaging_webhook_debug('Inbound message event already processed', [
@@ -68,8 +74,6 @@ class InboundMessagePipeline
     ): void {
         messaging_webhook_debug('handleInbound started', [
             'provider' => $event->provider,
-            'from' => $event->from,
-            'to' => $event->to,
             'media_count' => count($event->mediaUrls ?? []),
             'provider_reference_id' => $event->providerReferenceId,
         ]);
@@ -148,6 +152,10 @@ class InboundMessagePipeline
             'status' => $event->status,
         ]);
 
+
+        if ($this->groups->handleStatus($event)) {
+            return;
+        }
 
         $this->messages->applyProviderStatus(
             provider: $event->provider,

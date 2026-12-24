@@ -227,6 +227,7 @@ class DatabaseSeeder extends Seeder
             ['application_name' => 'Call Block', 'permission_name' => 'call_block_view_all_records'],
             ['application_name' => 'Messages', 'permission_name' => 'messages_view'],
             ['application_name' => 'Messages', 'permission_name' => 'messages_view_as'],
+            ['application_name' => 'Messages', 'permission_name' => 'messages_group'],
             ['application_name' => 'Basic Dialer', 'permission_name' => 'basic_dialer_view'],
             ['application_name' => 'Basic Dialer', 'permission_name' => 'basic_dialer_create'],
             ['application_name' => 'Basic Dialer', 'permission_name' => 'basic_dialer_update'],

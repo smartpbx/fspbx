@@ -12,5 +12,9 @@ class DeliveryStatusEventData extends MessagingEventData
         public string $status,
         public ?string $description = null,
         public ?string $providerEvent = null,
+        public ?string $groupReferenceId = null,
+        public ?string $from = null,
+        public array $recipients = [],
+        public ?string $errorCode = null,
     ) {}
 }
