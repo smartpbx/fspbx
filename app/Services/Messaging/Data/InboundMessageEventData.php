@@ -16,5 +16,6 @@ class InboundMessageEventData extends MessagingEventData
         public ?string $providerEvent = null,
         public array $storedMedia = [],
         public bool $isMms = false,
+        public array $cc = [],
     ) {}
 }

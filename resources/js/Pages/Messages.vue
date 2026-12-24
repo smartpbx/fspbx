@@ -12,6 +12,10 @@
                 <!-- Header -->
                 <div class="p-4 border-b border-gray-100 flex justify-between items-center">
                     <h2 class="text-xl font-bold text-gray-800">Messages</h2>
+                    <a v-if="props.permissions.messages_group" :href="props.routes.groupsIndex"
+                        class="text-sm font-medium text-blue-600 hover:underline">
+                        {{ $t('Group messages') }}
+                    </a>
                     <!-- Optional: Loading Indicator -->
                     <div class="flex items-center space-x-2">
 

@@ -50,12 +50,15 @@ class TelnyxWebhookParser implements MessagingWebhookParser
                 'text' => trim((string) ($payload['text'] ?? '')),
                 'mediaUrls' => $mediaUrls,
                 'providerEvent' => $eventType,
+                'cc' => collect(data_get($payload, 'cc', []))
+                    ->map(fn ($item) => $this->normalizePhoneNumber(is_array($item) ? ($item['phone_number'] ?? null) : $item))
+                    ->filter()
+                    ->values()
+                    ->all(),
             ]);
 
             messaging_webhook_debug('TelnyxWebhookParser inbound event parsed', [
                 'provider_reference_id' => $event->providerReferenceId,
-                'from' => $event->from,
-                'to' => $event->to,
                 'text_length' => strlen((string) $event->text),
                 'media_count' => count($mediaUrls),
                 'type' => $payload['type'] ?? null,
@@ -75,6 +78,17 @@ class TelnyxWebhookParser implements MessagingWebhookParser
                 'status' => $this->mapDeliveryStatus($providerStatus),
                 'description' => $this->extractDeliveryDescription($payload, $providerStatus),
                 'providerEvent' => $eventType,
+                'groupReferenceId' => data_get($payload, 'group_message_id'),
+                'from' => data_get($payload, 'from.phone_number'),
+                'recipients' => collect([...(array) data_get($payload, 'to', []), ...(array) data_get($payload, 'cc', [])])
+                    ->filter(fn ($item) => is_array($item) && ! empty($item['phone_number']) && ! empty($item['status']))
+                    ->map(fn ($item) => [
+                        'phone_number' => $item['phone_number'],
+                        'status' => strtolower((string) $item['status']),
+                    ])
+                    ->values()
+                    ->all(),
+                'errorCode' => data_get($payload, 'errors.0.code'),
             ]);
 
             messaging_webhook_debug('TelnyxWebhookParser delivery event parsed', [

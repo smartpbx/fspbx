@@ -48,6 +48,7 @@ use App\Http\Controllers\GatewayController;
 use App\Http\Controllers\GroupsController;
 use App\Http\Controllers\LogsController;
 use App\Http\Controllers\LegacyProvisionTemplateController;
+use App\Http\Controllers\GroupMessageController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\MessageMediaController;
 use App\Http\Controllers\MessageSettingsController;
@@ -420,6 +421,7 @@ Route::group(['middleware' => 'auth'], function () {
     // Messages
     // Route::resource('messages', MessagesController::class);
     Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
+    Route::get('/messages/groups', [GroupMessageController::class, 'index'])->name('messages.groups.index');
     // Route::post('/messages/bulk-update', [DeviceController::class, 'bulkUpdate'])->name('messages.bulk.update');
     // Route::post('/messages/bulk-delete', [DeviceController::class, 'bulkDelete'])->name('messages.bulk.delete');
     // Route::post('/messages/select-all', [DeviceController::class, 'selectAll'])->name('messages.select.all');

@@ -71,6 +71,7 @@ use App\Http\Controllers\HotelRoomStatusController;
 use App\Http\Controllers\InboundWebhooksController;
 use App\Http\Controllers\LaravelLogController;
 use App\Http\Controllers\LegacyProvisionTemplateController;
+use App\Http\Controllers\GroupMessageController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\MessageSettingsController;
 use App\Http\Controllers\MenuManagerController;
@@ -965,6 +966,13 @@ Route::group(['middleware' => ['auth:sanctum', 'api.cookie.auth']], function () 
     Route::get('/messages/data', [MessageController::class, 'getData'])->name('messages.data');
     Route::post('/messages/mark-read', [MessageController::class, 'markRead'])->name('messages.mark-read');
     Route::post('/messages/retry', [MessageController::class, 'retry'])->name('messages.retry');
+
+    // Group messages
+    Route::get('/message-groups', [GroupMessageController::class, 'list'])->name('messages.groups.list');
+    Route::post('/message-groups', [GroupMessageController::class, 'store'])->name('messages.groups.store');
+    Route::get('/message-groups/{conversation}', [GroupMessageController::class, 'show'])->name('messages.groups.show');
+    Route::post('/message-groups/{conversation}/messages', [GroupMessageController::class, 'send'])->name('messages.groups.send');
+    Route::post('/message-groups/{conversation}/read', [GroupMessageController::class, 'markRead'])->name('messages.groups.read');
 
     // Message Settings
     Route::get('/message-settings/data', [MessageSettingsController::class, 'getData'])->name('messages.settings.data');

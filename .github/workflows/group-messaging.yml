@@ -1,0 +1,61 @@
+name: Group messaging
+
+on:
+  pull_request:
+    paths: &paths
+      - '.github/workflows/group-messaging.yml'
+      - 'app/Http/Controllers/GroupMessageController.php'
+      - 'app/Models/MessageGroup*.php'
+      - 'app/Services/Messaging/**'
+      - 'config/group_messaging.php'
+      - 'database/migrations/2026_12_24_000001_create_message_group_tables.php'
+      - 'composer.lock'
+      - 'tests/Unit/GroupMessagingTest.php'
+      - 'tests/Unit/FiberneticsMmsWebhookPipelineTest.php'
+  push:
+    branches: [main]
+    paths: *paths
+
+concurrency:
+  group: group-messaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Focused PHP test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out FusionPBX runtime files
+        uses: actions/checkout@v4
+        with:
+          repository: nemerald-voip/fusionpbx
+          ref: 9bc972222292a7e759c7c118e9e07cbb0e3fc6ec
+          path: public
+          sparse-checkout: |
+            resources/classes
+            resources/fpdi
+            resources/tcpdf
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+          extensions: ldap, simplexml, pdo_sqlite
+          tools: composer:v2
+      - name: Cache Composer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer/files
+          key: composer-${{ runner.os }}-php-8.4-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-php-8.4-
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Run group messaging tests
+        run: php artisan test tests/Unit/GroupMessagingTest.php
+      - name: Run the existing inbound pipeline test
+        run: php artisan test tests/Unit/FiberneticsMmsWebhookPipelineTest.php
+      - name: Confirm translation catalogs are synchronized
+        run: |
+          php artisan lang:sync
+          git diff --exit-code -- resources/lang

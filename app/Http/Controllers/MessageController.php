@@ -13,6 +13,7 @@ use App\Models\Messages;
 use App\Models\MessageSetting;
 use App\Models\Organization;
 use App\Models\SmsDestinations;
+use App\Services\Messaging\Group\GroupMessagingGate;
 use App\Services\Messaging\Outbound\CreateOutboundMessageService;
 use App\Services\Messaging\Outbound\Data\CreateOutboundMessageData;
 use Exception;
@@ -53,6 +54,7 @@ class MessageController extends Controller
             $this->viewName,
             [
                 'routes' => [
+                    'groupsIndex'  => route('messages.groups.index'),
                     'roomsIndex'   => route('messages.rooms'),
                     'roomMessages' => route('messages.room.messages', ['roomId' => ':roomId']),
                     'sendMessage'  => route('messages.send'),
@@ -790,6 +792,9 @@ class MessageController extends Controller
     {
         $permissions = [];
         $permissions['messages_view_as'] = userCheckPermission('messages_view_as');
+        // Only true when group messaging is switched on for this account.
+        $permissions['messages_group'] = userCheckPermission('messages_group')
+            && app(GroupMessagingGate::class)->numbersFor(session('domain_uuid')) !== [];
 
         return $permissions;
     }
