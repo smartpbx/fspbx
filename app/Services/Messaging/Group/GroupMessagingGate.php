@@ -23,8 +23,9 @@ class GroupMessagingGate
             ->where('domain_uuid', $domainUuid)
             ->pluck('destination')
             ->map(fn ($number) => PhoneNumbers::canonical($number))
-            ->intersect($this->listedNumbers())
             ->unique()
+            // Same single-owner rule as inbound, or replies would not come back here.
+            ->filter(fn ($number) => $this->domainForNumber($number) === $domainUuid)
             ->values()
             ->all();
     }

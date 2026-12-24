@@ -93,6 +93,17 @@ class GroupMessagingTest extends TestCase
         }
     }
 
+    public function test_a_number_claimed_by_two_tenants_is_refused_both_ways(): void
+    {
+        DB::table('v_sms_destinations')->insert([
+            'domain_uuid' => self::OTHER_DOMAIN, 'destination' => self::LOCAL, 'carrier' => 'telnyx', 'enabled' => 'true',
+        ]);
+        $gate = app(GroupMessagingGate::class);
+
+        $this->assertSame([], $gate->numbersFor(self::DOMAIN));
+        $this->assertNull($gate->domainForNumber(self::LOCAL));
+    }
+
     public function test_group_size_is_two_to_eight_unique_mobile_numbers_and_the_set_is_reused(): void
     {
         $eight = array_map(fn ($i) => '+1201555013' . $i, range(1, 8));

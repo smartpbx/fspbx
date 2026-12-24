@@ -10,4 +10,4 @@ On-demand FS PBX agent rules. Read before changing group MMS.
 - A gated inbound group message never reaches the 1:1 path, Ringotel or email. An unknown participant set goes to `message_group_unmatched` (last 100 per number); read it in the database.
 - Delivery reports are matched by `group_message_id`. Most non-Telnyx handsets report `unknown`.
 - Not built: attachments, participant edits, realtime push (the page polls every 15 s), an unmatched-queue screen.
-- Before first real use: confirm the number is MMS-enabled on a v2-webhook messaging profile, then send one test group between staff handsets and check the real `cc`, `group_message_id`, STOP and finalized payloads against the tests.
+- Before first real use: confirm the number is MMS-enabled on a v2-webhook messaging profile, then send one test group between staff handsets and check the real `cc`, STOP and finalized payloads against the tests. Confirm the send response's `data.id` equals the finalized `group_message_id`; if not, delivery reports are silently ignored.

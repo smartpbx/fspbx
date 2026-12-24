@@ -44,7 +44,7 @@
             <main class="flex-1 min-w-0 min-h-0 flex-col bg-gray-100" :class="active ? 'flex' : 'hidden md:flex'">
                 <template v-if="active">
                     <header class="bg-white border-b border-gray-200 px-4 py-3">
-                        <button type="button" class="md:hidden text-sm text-blue-600" @click="active = null">
+                        <button type="button" class="md:hidden text-sm text-blue-600" @click="close">
                             {{ $t('Back') }}
                         </button>
                         <h3 class="font-bold text-gray-800">{{ title(active) }}</h3>
@@ -96,6 +96,7 @@
                 <h3 class="mb-4 text-lg font-bold text-gray-900">{{ $t('New group') }}</h3>
                 <Vueform :endpoint="false" validate-on="" :float-placeholders="false" :schema="schema"
                     :display-errors="false" @submit="create" />
+                <p v-if="createError" class="mt-2 text-sm text-red-600">{{ createError }}</p>
                 <div class="mt-4 text-center">
                     <button type="button" class="text-sm text-gray-500" @click="showCreate = false">
                         {{ $t('Cancel') }}
@@ -124,8 +125,11 @@ const draft = ref('');
 const sending = ref(false);
 const sendError = ref('');
 const showCreate = ref(false);
+const createError = ref('');
 const thread = ref(null);
 let timer = null;
+// The conversation the user is looking at; late answers for any other are dropped.
+let selected = null;
 // Kept until the server answers, so sending the same text again cannot send it twice.
 let attempt = null;
 
@@ -188,9 +192,16 @@ async function load() {
     conversations.value = data.conversations;
 }
 
+function close() {
+    selected = null;
+    active.value = null;
+}
+
 async function open(id) {
+    selected = id;
     const changed = active.value?.id !== id;
     const { data } = await axios.get(url('show', id));
+    if (selected !== id) return;
     if (changed) {
         draft.value = '';
         sendError.value = '';
@@ -223,10 +234,13 @@ async function send() {
     sendError.value = '';
     try {
         await axios.post(url('send', id), { message: text, request_key: attempt.key });
-        draft.value = '';
         attempt = null;
-        await open(id);
+        if (selected === id) {
+            draft.value = '';
+            await open(id);
+        }
     } catch (error) {
+        if (selected !== id) return;
         const errors = error.response?.data?.errors;
         sendError.value = errors
             ? Object.values(errors)[0][0]
@@ -238,7 +252,7 @@ async function send() {
 
 async function create(form$) {
     Object.values(form$.elements$).forEach((element) => element.messageBag?.clear());
-    form$.messageBag.clear();
+    createError.value = '';
 
     try {
         const { data } = await axios.post(props.routes.store, form$.requestData);
@@ -248,12 +262,13 @@ async function create(form$) {
     } catch (error) {
         const errors = error.response?.data?.errors;
         if (!errors) {
-            form$.messageBag.append(trans('Could not create the group.'));
+            createError.value = trans('Could not create the group.');
             return;
         }
         Object.entries(errors).forEach(([field, list]) => {
             const element = form$.el$(field.split('.')[0]);
-            (element ?? form$).messageBag.append(list[0]);
+            if (element) element.messageBag.append(list[0]);
+            else createError.value = list[0];
         });
     }
 }
@@ -261,7 +276,7 @@ async function create(form$) {
 const refresh = async () => {
     try {
         await load();
-        if (active.value) await open(active.value.id);
+        if (selected) await open(selected);
     } catch (error) {
         console.error('Group messages refresh failed', error.response?.status);
     }
