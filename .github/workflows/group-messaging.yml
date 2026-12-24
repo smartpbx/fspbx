@@ -11,6 +11,7 @@ on:
       - 'database/migrations/2026_12_24_000001_create_message_group_tables.php'
       - 'composer.lock'
       - 'tests/Unit/GroupMessagingTest.php'
+      - 'tests/Unit/FiberneticsMmsWebhookPipelineTest.php'
   push:
     branches: [main]
     paths: *paths
@@ -52,6 +53,8 @@ jobs:
         run: composer install --no-interaction --no-progress --prefer-dist
       - name: Run group messaging tests
         run: php artisan test tests/Unit/GroupMessagingTest.php
+      - name: Run the existing inbound pipeline test
+        run: php artisan test tests/Unit/FiberneticsMmsWebhookPipelineTest.php
       - name: Confirm translation catalogs are synchronized
         run: |
           php artisan lang:sync

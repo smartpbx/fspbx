@@ -75,7 +75,8 @@ class FiberneticsMmsWebhookPipelineTest extends TestCase
         $pipeline = new InboundMessagePipeline(
             $resolver,
             $mediaIngestor,
-            $messages
+            $messages,
+            app(\App\Services\Messaging\Group\GroupWebhookService::class)
         );
         $pipeline->handle(
             $event,
