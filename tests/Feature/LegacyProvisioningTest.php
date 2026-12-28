@@ -275,7 +275,7 @@ class LegacyProvisioningTest extends TestCase
             'phone_type_voice' => 1, 'phone_number' => '101',
         ]);
         $this->withBasicAuth('phone', 'secret')->withHeader('User-Agent', 'PolycomVVX-VVX_600-UA/6.4 SN:'.self::MAC);
-        foreach (['/app/provision/directories/', '/provision/'] as $prefix) {
+        foreach (['/app/provision/directories/', '/provision/', '/prov/directories/'] as $prefix) {
             $this->get($prefix.'000000000000-directory.xml')
                 ->assertOk()->assertSee('<fn>Casey</fn>', false)->assertSee('<ct>101</ct>', false);
         }

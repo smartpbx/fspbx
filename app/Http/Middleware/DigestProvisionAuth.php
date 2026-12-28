@@ -26,9 +26,12 @@ class DigestProvisionAuth
 
         [$id, $ext] = $this->extractIdAndExt($request);
 
+        $fixedPolycomDirectory = $this->isFixedPolycomDirectoryRequest($request, $ext);
+
         // Send 404 if requested file matches one of the generic names
         $lower = strtolower($id);
-        if (in_array($lower, ['default', 'index', 'master', '000000000000', 'sip.ld', 'sip_59x.ld', 'cfg.xml'], true)) {
+        if (in_array($lower, ['default', 'index', 'master', '000000000000', 'sip.ld', 'sip_59x.ld', 'cfg.xml'], true)
+            && !$fixedPolycomDirectory) {
             $this->dbg($debug, 'early-404.generic', ['path' => $request->getRequestUri()]);
             return response('', 404);
         }
@@ -40,10 +43,14 @@ class DigestProvisionAuth
             return response('', 404);
         }
 
-        $token = VendorRouter::tokenFromId($id);
-        $device = $token ? VendorRouter::findDeviceByToken($token) : null;
+        // Never look up the fixed all-zero directory name as a device. A stale
+        // demo row with that address must not override the phone's real serial.
+        $token = $fixedPolycomDirectory ? null : VendorRouter::tokenFromId($id);
+        $device = $fixedPolycomDirectory
+            ? $this->polycomDeviceFromUserAgent($request)
+            : ($token ? VendorRouter::findDeviceByToken($token) : null);
 
-        if (!$device) {
+        if (!$device && !$fixedPolycomDirectory) {
             // Some phones append a fixed filename to a directory path (e.g.
             // Grandstream requests <server>/phonebook.xml), so the device token
             // is an earlier path segment rather than the basename. Fall back to
@@ -61,6 +68,28 @@ class DigestProvisionAuth
         $hash = substr(hash_hmac('sha256', $domainUuid, config('app.key')), 0, 16);
 
         return $this->authenticate($request, $next, $device, $settings, "Prov-$hash");
+    }
+
+    private function isFixedPolycomDirectoryRequest(Request $request, string $ext): bool
+    {
+        return strtolower($ext) === 'xml'
+            && preg_match(
+                '#^prov/directories/000000000000-directory\.xml$#i',
+                ltrim($request->path(), '/')
+            ) === 1;
+    }
+
+    private function polycomDeviceFromUserAgent(Request $request): ?Devices
+    {
+        if (!preg_match('/Polycom.*SN:([0-9a-f]{12})/i', (string) $request->userAgent(), $matches)) {
+            return null;
+        }
+
+        $device = VendorRouter::findDeviceByToken(strtolower($matches[1]));
+
+        return $device && strtolower((string) $device->device_vendor) === 'polycom'
+            ? $device
+            : null;
     }
 
     /** Shared after each URL family has resolved the device and its own policy. */

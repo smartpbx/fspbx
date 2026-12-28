@@ -36,6 +36,7 @@ class DigestProvisionAuthTest extends TestCase
             $table->string('domain_uuid');
             $table->string('device_address')->nullable();
             $table->string('serial_number')->nullable();
+            $table->string('device_vendor')->nullable();
         });
 
         Schema::create('v_default_settings', function (Blueprint $table) {
@@ -66,6 +67,7 @@ class DigestProvisionAuthTest extends TestCase
             'domain_uuid' => $this->domainUuid,
             'device_address' => '001122334455',
             'serial_number' => null,
+            'device_vendor' => 'polycom',
         ]);
     }
 
@@ -156,6 +158,75 @@ class DigestProvisionAuthTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    public function test_fixed_polycom_directory_resolves_device_from_user_agent(): void
+    {
+        $this->configureBasicCredentials();
+
+        $response = $this->runMiddleware(
+            '198.51.100.10',
+            $this->basicAuthorization(),
+            '/prov/directories/000000000000-directory.xml',
+            'PolycomVVX-VVX_450-UA/6.4 SN:001122334455'
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function test_other_generic_polycom_path_remains_not_found(): void
+    {
+        $this->configureBasicCredentials();
+
+        $response = $this->runMiddleware(
+            '198.51.100.10',
+            $this->basicAuthorization(),
+            '/prov/000000000000.cfg',
+            'PolycomVVX-VVX_450-UA/6.4 SN:001122334455'
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+    }
+
+    public function test_fixed_polycom_directory_requires_a_known_polycom_user_agent(): void
+    {
+        $this->configureBasicCredentials();
+
+        $response = $this->runMiddleware(
+            '198.51.100.10',
+            $this->basicAuthorization(),
+            '/prov/directories/000000000000-directory.xml',
+            'Yealink SIP-T46U 1.0 00:11:22:33:44:55'
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+    }
+
+    public function test_fixed_polycom_directory_uses_the_identified_devices_tenant_credentials(): void
+    {
+        $this->insertDefault('http_auth_type', 'text', 'basic');
+        $this->insertDefault('http_auth_username', 'text', 'provision');
+        $this->insertDomain($this->domainUuid, 'http_auth_password', 'array', 'tenant-a-secret');
+
+        $otherDomain = (string) Str::uuid();
+        DB::table('v_devices')->insert([
+            'device_uuid' => (string) Str::uuid(),
+            'domain_uuid' => $otherDomain,
+            'device_address' => '000000000000',
+            'serial_number' => null,
+            'device_vendor' => 'polycom',
+        ]);
+        $this->insertDomain($otherDomain, 'http_auth_password', 'array', 'tenant-b-secret');
+
+        $wrongTenantAuthorization = 'Basic ' . base64_encode('provision:tenant-b-secret');
+        $response = $this->runMiddleware(
+            '198.51.100.10',
+            $wrongTenantAuthorization,
+            '/prov/directories/000000000000-directory.xml',
+            'PolycomVVX-VVX_450-UA/6.4 SN:001122334455'
+        );
+
+        $this->assertSame(401, $response->getStatusCode());
+    }
+
     private function configureCidr(string $cidr): void
     {
         $this->insertDefault('cidr', 'array', $cidr);
@@ -178,6 +249,20 @@ class DigestProvisionAuthTest extends TestCase
             'default_setting_value' => $value,
             'default_setting_order' => null,
             'default_setting_enabled' => 'true',
+        ]);
+    }
+
+    private function insertDomain(string $domainUuid, string $subcategory, string $name, string $value): void
+    {
+        DB::table('v_domain_settings')->insert([
+            'domain_setting_uuid' => (string) Str::uuid(),
+            'domain_uuid' => $domainUuid,
+            'domain_setting_category' => 'provision',
+            'domain_setting_subcategory' => $subcategory,
+            'domain_setting_name' => $name,
+            'domain_setting_value' => $value,
+            'domain_setting_order' => null,
+            'domain_setting_enabled' => 'true',
         ]);
     }
 
@@ -213,7 +298,12 @@ class DigestProvisionAuthTest extends TestCase
             . "opaque=\"{$opaque}\"";
     }
 
-    private function runMiddleware(string $clientIp, ?string $authorization = null)
+    private function runMiddleware(
+        string $clientIp,
+        ?string $authorization = null,
+        string $path = '/prov/001122334455.cfg',
+        ?string $userAgent = null
+    )
     {
         $server = ['REMOTE_ADDR' => $clientIp];
 
@@ -221,7 +311,11 @@ class DigestProvisionAuthTest extends TestCase
             $server['HTTP_AUTHORIZATION'] = $authorization;
         }
 
-        $request = Request::create('/prov/001122334455.cfg', 'GET', [], [], [], $server);
+        if ($userAgent !== null) {
+            $server['HTTP_USER_AGENT'] = $userAgent;
+        }
+
+        $request = Request::create($path, 'GET', [], [], [], $server);
 
         return app(DigestProvisionAuth::class)->handle(
             $request,

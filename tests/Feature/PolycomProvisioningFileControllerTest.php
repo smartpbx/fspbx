@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\PolycomProvisioningFileController;
 use App\Models\Devices;
+use App\Services\Provisioning\Legacy\ProvisioningTarget;
+use App\Services\Provisioning\Legacy\SmartyProvisioner;
+use App\Services\Provisioning\ProvisioningSettingsResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
 use Tests\TestCase;
 
 class PolycomProvisioningFileControllerTest extends TestCase
@@ -88,6 +92,98 @@ class PolycomProvisioningFileControllerTest extends TestCase
         $response = $this->callController('HEAD', 'calls', 'f04ea4691c59', 'calls', 'xml');
 
         $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function test_get_renders_fixed_polycom_directory_for_authenticated_device(): void
+    {
+        $device = (new Devices([
+            'device_vendor' => 'polycom',
+            'device_address' => 'f04ea4691c59',
+            'domain_uuid' => 'domain-a',
+        ]))->forceFill(['domain_name' => 'tenant-a.example']);
+        $settings = ['contact_extensions' => 'true'];
+
+        $resolver = Mockery::mock(ProvisioningSettingsResolver::class);
+        $resolver->shouldReceive('resolve')->once()->with('domain-a')->andReturn($settings);
+        $this->app->instance(ProvisioningSettingsResolver::class, $resolver);
+
+        $renderer = Mockery::mock(SmartyProvisioner::class);
+        $renderer->shouldReceive('render')
+            ->once()
+            ->with(
+                $device,
+                $settings,
+                Mockery::on(fn ($target) => $target instanceof ProvisioningTarget
+                    && $target->mac === 'f04ea4691c59'
+                    && $target->file === '{$mac}-directory.xml')
+            )
+            ->andReturn(['{$mac}-directory.xml', '<directory><item>101</item></directory>']);
+        $this->app->instance(SmartyProvisioner::class, $renderer);
+
+        $response = $this->callController(
+            'GET',
+            'directories',
+            '000000000000',
+            'directory',
+            'xml',
+            '',
+            $device
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('text/xml; charset=utf-8', $response->headers->get('Content-Type'));
+        $this->assertSame('<directory><item>101</item></directory>', $response->getContent());
+    }
+
+    public function test_head_renders_fixed_polycom_directory_without_a_body(): void
+    {
+        $device = (new Devices([
+            'device_vendor' => 'polycom',
+            'device_address' => 'f04ea4691c59',
+            'domain_uuid' => 'domain-a',
+        ]))->forceFill(['domain_name' => 'tenant-a.example']);
+
+        $resolver = Mockery::mock(ProvisioningSettingsResolver::class);
+        $resolver->shouldReceive('resolve')->once()->with('domain-a')->andReturn([]);
+        $this->app->instance(ProvisioningSettingsResolver::class, $resolver);
+
+        $renderer = Mockery::mock(SmartyProvisioner::class);
+        $renderer->shouldReceive('render')->once()->andReturn([
+            '{$mac}-directory.xml',
+            '<directory/>',
+        ]);
+        $this->app->instance(SmartyProvisioner::class, $renderer);
+
+        $response = $this->callController(
+            'HEAD',
+            'directories',
+            '000000000000',
+            'directory',
+            'xml',
+            '',
+            $device
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('', $response->getContent());
+    }
+
+    public function test_put_cannot_write_the_fixed_polycom_directory_name(): void
+    {
+        Storage::fake('polycom_provisioning_uploads');
+
+        $response = $this->callController(
+            'PUT',
+            'directories',
+            '000000000000',
+            'directory',
+            'xml',
+            'replacement'
+        );
+
+        $this->assertSame(404, $response->getStatusCode());
+        Storage::disk('polycom_provisioning_uploads')
+            ->assertMissing('directories/000000000000-directory.xml');
     }
 
     public function test_rejects_wrong_vendor(): void
